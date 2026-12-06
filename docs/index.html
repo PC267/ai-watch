@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>随缘 · 信号观察台 — GitHub Pages</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#161a22; --fg:#e6e9f0; --mut:#9aa3b2;
+    --line:#232a38; --ac:#ff7a59; --good:#3fb27f; --bad:#e05252;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:15px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  .wrap{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:26px;margin:0 0 4px;background:linear-gradient(90deg,#ff7a59,#ffb347);
+     -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--mut);margin-bottom:24px}
+  h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:16px;margin:24px 0 8px;color:var(--ac)}
+  p{margin:8px 0}
+  a{color:var(--ac);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code{background:#1d2431;padding:2px 6px;border-radius:4px;font-size:13px}
+  pre{background:#1d2431;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.6}
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#1a2029;color:var(--mut);font-weight:600}
+  blockquote{border-left:4px solid var(--ac);margin:16px 0;padding:10px 16px;
+             background:#1a2029;border-radius:0 8px 8px 0}
+  blockquote p{margin:4px 0}
+  .tag{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;margin:2px}
+  .ok{background:#16301f;color:var(--good)}
+  .no{background:#3a1a1a;color:var(--bad)}
+  .warn{background:#3a2f12;color:#ffd479}
+  .foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);
+        color:var(--mut);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>随缘 · 信号观察台</h1>
+<div class="sub">A 股实时<strong>观察</strong>工具 · 盯着全市场，把"值得多看一眼"的标的结构化地列出来</div>
+
+<blockquote>
+  <p>⚠️ <strong>这不是交易系统，不含可交易 alpha。</strong></p>
+  <p>本工具输出的一切评分、排序、状态标签，都只是<strong>对当前盘面的客观描述</strong>，<strong>不构成任何买入、卖出或持仓建议</strong>。</p>
+</blockquote>
+
+<h2>一、关于"量化标准"</h2>
+<p><strong>幻方量化从未公开过任何策略评价标准。</strong></p>
+<p>早期版本使用的"1日胜率 ≥ 50%、盈亏比 &gt; 1"验收口径，是项目自身设定的简化指标，与幻方量化无关。</p>
+<p>业界（量化机构）通用的评价维度：</p>
+<table>
+  <tr><th>指标</th><th>含义</th><th>及格线</th><th>优秀</th></tr>
+  <tr><td>夏普比率</td><td>年化超额 / 年化波动</td><td>&gt; 1.5</td><td>&gt; 2.5</td></tr>
+  <tr><td>最大回撤</td><td>净值峰值回落</td><td>&lt; 15%</td><td>&lt; 8%</td></tr>
+  <tr><td>卡玛比率</td><td>年化收益 / 最大回撤</td><td>&gt; 1.0</td><td>&gt; 2.0</td></tr>
+  <tr><td>因子 IC</td><td>因子与未来收益秩相关</td><td>|IC| &gt; 0.03</td><td>&gt; 0.05</td></tr>
+  <tr><td>ICIR</td><td>IC 均值 / IC 标准差</td><td>&gt; 0.3</td><td>&gt; 0.5</td></tr>
+</table>
+<p>看的是<strong>组合层面的夏普与回撤</strong>，不是单个信号的胜率。</p>
+
+<h2>二、实测结论（11 年数据）</h2>
+<p>数据：本地通达信 vipdoc，500 只 × 3,088 交易日（2011~2026），25.6 万条信号。</p>
+<table>
+  <tr><th>指标</th><th>实测</th><th>业界及格线</th><th>判定</th></tr>
+  <tr><td>年化收益</td><td>6.36%</td><td>—</td><td>与基准持平</td></tr>
+  <tr><td>波动率</td><td>21.4%</td><td>—</td><td>—</td></tr>
+  <tr><td><strong>夏普比率</strong></td><td><strong>0.30</strong></td><td>&gt; 1.5</td><td><span class="tag no">❌ 差 5 倍</span></td></tr>
+  <tr><td><strong>最大回撤</strong></td><td><strong>-93.42%</strong></td><td>&lt; 15%</td><td><span class="tag no">❌ 不可接受</span></td></tr>
+  <tr><td>卡玛比率</td><td>0.07</td><td>&gt; 1.0</td><td><span class="tag no">❌</span></td></tr>
+  <tr><td><strong>超额收益</strong></td><td><strong>0.00%</strong></td><td>&gt; 0</td><td><span class="tag no">❌ 无 alpha</span></td></tr>
+</table>
+<p><strong>策略的收益序列与基准几乎重合，未产生独立于市场的收益。</strong></p>
+
+<h3>分年夏普</h3>
+<table>
+  <tr><th>年份</th><th>年化</th><th>夏普</th><th>市场</th></tr>
+  <tr><td>2016</td><td>+9.89%</td><td>0.52</td><td>慢牛</td></tr>
+  <tr><td>2017</td><td>-6.94%</td><td>-0.48</td><td>蓝筹</td></tr>
+  <tr><td><strong>2018</strong></td><td><strong>-36.86%</strong></td><td><strong>-1.63</strong></td><td><strong>熊市</strong></td></tr>
+  <tr><td>2019</td><td>+16.49%</td><td>0.70</td><td>反弹</td></tr>
+  <tr><td>2020</td><td>+31.69%</td><td>1.25</td><td>结构</td></tr>
+  <tr><td>2021</td><td>+25.31%</td><td>1.70</td><td>成长</td></tr>
+  <tr><td>2022</td><td>-3.11%</td><td>-0.14</td><td>熊市</td></tr>
+  <tr><td>2023</td><td>-0.74%</td><td>-0.05</td><td>弱市</td></tr>
+  <tr><td>2024</td><td>+14.30%</td><td>0.46</td><td>反弹</td></tr>
+  <tr><td>2025</td><td>+38.06%</td><td>2.17</td><td>强市</td></tr>
+  <tr><td>2026</td><td>-20.84%</td><td>-0.99</td><td>弱市</td></tr>
+</table>
+<p><strong>好年份夏普能到 2+，差年份 -1.6，整体 0.30 —— 典型的 beta 暴露，不是 alpha。</strong></p>
+
+<h3>已证伪的方向</h3>
+<table>
+  <tr><th>方向</th><th>结论</th><th>证据</th></tr>
+  <tr><td>六大日线形态</td><td><span class="tag no">负 alpha</span>，追涨失效</td><td>25.6 万条，胜率 46~47%</td></tr>
+  <tr><td>龙虎榜净买入</td><td><span class="tag no">反向指标</span></td><td>3.1 万条，净买占比≥20% 胜率仅 34%</td></tr>
+  <tr><td>日内分钟因子</td><td><span class="tag no">扩大样本后 IC≈0</span></td><td>10 万条</td></tr>
+  <tr><td>截面低波/超跌</td><td><span class="tag no">大样本退化</span></td><td>walk-forward 8 折仅 2 折达标</td></tr>
+  <tr><td>市场择时</td><td><span class="tag no">前视偏差衰减 88%</span></td><td>gate_same vs gate_prev</td></tr>
+</table>
+
+<h3>唯一站得住的成果</h3>
+<p><strong>波动率 / 换手率预测</strong>（风险管理工具，不是选股信号，但真实、稳健、可复现）：</p>
+<table>
+  <tr><th>目标</th><th>截面 IC</th><th>ICIR</th><th>MAE 改善</th></tr>
+  <tr><td>次日振幅</td><td><strong>+0.656</strong></td><td><strong>+9.87</strong></td><td>+59.8%</td></tr>
+  <tr><td>次日换手</td><td><strong>+0.506</strong></td><td>+6.61</td><td>+35.9%</td></tr>
+</table>
+
+<h2>三、工具用来干什么</h2>
+<h3>能做的</h3>
+<p><span class="tag ok">看盘</span> 全市场 5,581 只，5 秒刷一遍 · <span class="tag ok">结构观察</span> 六类结构实时标记 · <span class="tag ok">相对位置</span> 横向比较 · <span class="tag ok">波动预期</span> 预测次日振幅用于风控 · <span class="tag ok">记录复盘</span> 信号落盘</p>
+<h3>不能做的</h3>
+<p><span class="tag no">❌ 不能当买卖信号</span> <span class="tag no">❌ 不能预测涨跌方向（IC≈0）</span> <span class="tag no">❌ 不能替代风控</span> <span class="tag no">❌ 不能直接实盘</span></p>
+
+<h2>四、架构</h2>
+<pre>L0 全市场 5,581          腾讯行情并发（约 2s）
+      ↓
+L1 基础门槛              价格/成交额/市值/换手/涨幅/ST → 约 702 只
+      ↓
+L2 结构识别              六类形态并联（老鸭头 / 缩量回踩 等）
+      ↓
+L3 六维拆解              资金/日线/周期/题材/形态/均线（描述性）
+      ↓
+L4 波动率预测            次日振幅 / 换手（IC 0.51~0.66）
+      ↓
+L5 市场状态              上涨家数占比 → 牛/震荡/弱/熊（描述性）
+      ↓
+输出观察列表             latest.json / signals.csv / 页面</pre>
+<p>L3 六维分与 L4 波动预测只做<strong>描述</strong>，排序不代表推荐。</p>
+
+<h2>五、数据源</h2>
+<table>
+  <tr><th>数据</th><th>主源</th><th>备源</th></tr>
+  <tr><td>日线</td><td>本地 vipdoc（11 年）</td><td>腾讯 → 东财</td></tr>
+  <tr><td>5 分钟</td><td>本地 vipdoc</td><td>TdxAiData → 新浪</td></tr>
+  <tr><td>实时行情</td><td>腾讯（并发分批）</td><td>新浪 → 东财</td></tr>
+</table>
+
+<h2>六、运行</h2>
+<pre>cd /vol1/1000/docker/ai-watch
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 单次扫描（验证链路）
+.venv/bin/python main.py --once --force
+
+# 常驻扫描（交易时段每 5 分钟）
+.venv/bin/python main.py
+
+# 网页
+.venv/bin/streamlit run web/app.py --server.port 8501 \
+  --server.address 0.0.0.0 --server.headless true</pre>
+
+<h2>七、页面每个数字都是描述</h2>
+<table>
+  <tr><th>页面显示</th><th>含义</th><th>不是什么</th></tr>
+  <tr><td>形态强度 0~5</td><td>当前形态结构的明显程度</td><td>不是买入分数</td></tr>
+  <tr><td>截面相对位 0~5</td><td>同日全池横向排名</td><td>不是上涨概率</td></tr>
+  <tr><td>关注度 0~6</td><td>综合值得看一眼的程度</td><td>不是推荐等级</td></tr>
+  <tr><td>次日预期振幅</td><td>波动率模型预测的风险大小</td><td>不是涨跌预测</td></tr>
+  <tr><td>市场 牛/震荡/弱/熊</td><td>全市场上涨家数占比</td><td>不是择时指令</td></tr>
+</table>
+
+<h2>八、文档</h2>
+<table>
+  <tr><th>文件</th><th>说明</th></tr>
+  <tr><td><code>README.md</code></td><td>本页内容来源</td></tr>
+  <tr><td><code>FINAL_BACKTEST.md</code></td><td>11 年完整回测与全部否定结论</td></tr>
+  <tr><td><code>VALIDATION.md</code></td><td>前视偏差修正记录</td></tr>
+  <tr><td><code>THREE_DIRECTIONS.md</code></td><td>三方向探索记录</td></tr>
+  <tr><td><code>DIRECTION2_BREAKTHROUGH.md</code></td><td>日内因子（已证伪）</td></tr>
+  <tr><td><code>FINANCIAL_FACTORS.md</code></td><td>财务因子</td></tr>
+  <tr><td><code>LT_OBSERVATION.md</code></td><td>中长期观察</td></tr>
+</table>
+
+<div class="foot">
+  个人研究工具，观察盘面用。所有输出仅供参考，<strong>不构成投资建议</strong>。<br>
+  <a href="https://github.com/PC267/ai-watch">源码仓库 → github.com/PC267/ai-watch</a>
+</div>
+
+</div>
+</body>
+</html>
