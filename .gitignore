@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Data / cache / results (local runtime artifacts, large & machine-specific)
+results/
+logs/
+shots/
+*.bak
+*.bak2
+*.db
+*.db-journal
+
+# Secrets
+.env
+.git-credentials
+.credentials
+
+# Systemd service files (local paths, private)
+*.service
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

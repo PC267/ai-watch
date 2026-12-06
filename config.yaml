@@ -1,0 +1,214 @@
+# ==========================================================
+# AI 盯盘 · 六策略工作台  配置文件
+# 对标：幻方量化 · 量价因子流水线（低延迟 / 多策略并联 / 因子拆解）
+# ==========================================================
+
+# ---------- 数据源 ----------
+data:
+  # 本地通达信 vipdoc 目录（日线 + 5分钟线），优先于网络源
+  vipdoc_dir: "/vol1/1000/docker/TDX-Data/vipdoc"
+  vipdoc_first: true
+  # 行情源优先级（自动降级）：tencent -> sina -> eastmoney
+  sources: ["tencent", "sina", "eastmoney"]
+  # 单批请求股票数
+  batch_size: 60
+  # 请求并发数
+  workers: 24
+  # 请求超时（秒）
+  timeout: 8
+  # 重试次数
+  retries: 2
+  # 全市场股票池缓存（秒）
+  universe_ttl: 600
+  # 历史日线缓存（秒）
+  hist_ttl: 3600
+  # SQLite 缓存库
+  db_path: "results/cache.db"
+  # 东财限流冷却（秒），触发后跳过该源
+  em_cooldown: 1800
+
+# ---------- 漏斗门槛（第一层·基础过滤） ----------
+funnel:
+  min_price: 2.0              # 最低股价（元），剔除低价垃圾股
+  max_price: 300.0            # 最高股价
+  min_amount: 50000000        # 成交额下限（元）= 5000万，剔除流动性差的
+  min_float_mv: 3000000000    # 流通市值下限（元）= 30亿
+  max_float_mv: 800000000000  # 流通市值上限（元）= 8000亿
+  min_turnover: 0.8           # 换手率下限（%）
+  max_turnover: 20.0          # 换手率上限（%）
+  min_change: -3.0            # 当日涨幅下限（%）
+  max_change: 9.8             # 当日涨幅上限（%），接近涨停剔除
+  exclude_keywords: ["ST", "退", "N", "*", "C ", "PT", "退市"]
+  exclude_boards: ["688", "689", "8", "4", "9"]  # 剔除科创/北交/B股（可选）
+
+# ---------- 六策略（每个策略独立门槛） ----------
+strategies:
+  - id: n_reversal
+    name: "N字反转"
+    tag: "特色"
+    order: 1
+    desc: "上涨、回调、再起"
+    rule: "MA60向上、回踩7%-20日线、回踩20日线、量缩5日均量、信号 16 条"
+    enabled: false
+    params:
+      trend_ma: 60          # 长趋势均线
+      pullback_ma: 20       # 回踩均线
+      touch_pct: 2.5        # 触及回踩均线容差(%)，向上方
+      max_pullback_pct: 7.0 # 回调幅度上限(%)
+      vol_shrink: 0.85      # 回调日量 / 5日均量 上限
+
+  - id: double_peak
+    name: "倍量过左峰"
+    tag: "特色"
+    order: 2
+    desc: "认准峰、看懂峰、过峰"
+    rule: "收盘价放倍量、左峰=10日内最高、量比≥2、突破后 10 日内不破、信号 1 条"
+    enabled: false
+    params:
+      lookback: 10          # 左峰回看天数
+      vol_ratio: 2.0        # 倍量倍数
+      break_pct: 0.5        # 突破左峰幅度(%)
+
+  - id: ma_squeeze
+    name: "均线粘合"
+    tag: "特色"
+    order: 3
+    desc: "多线收拢、等价发散"
+    rule: "四线极差≤5%、连涨 3 天、站上MA60、日内 ±5%、金叉 3 日内"
+    enabled: false
+    params:
+      ma_list: [5, 10, 20, 30]
+      squeeze_pct: 5.0      # 四线最大极差(%)
+      require_above: 60     # 站上该均线
+      max_intraday: 5.0     # 日内振幅限制(%)
+      cross_within: 3       # 金叉发生在 N 日内
+
+  - id: box_break
+    name: "箱体突破"
+    tag: "特色"
+    order: 4
+    desc: "箱体振荡→放量出箱"
+    rule: "振幅25%内、放量出场、箱顶、信号 8 条"
+    enabled: false
+    params:
+      box_days: 20          # 箱体天数
+      max_range_pct: 30.0   # 箱体最大振幅(%)
+      max_box_cv: 9.0       # 箱内收盘变异系数上限(%)
+      vol_ratio: 1.5        # 突破放量倍数
+      break_pct: 0.3        # 突破箱顶幅度(%)
+
+  - id: duck_head
+    name: "老鸭头"
+    tag: "特色"
+    order: 5
+    desc: "鸭头、鸭鼻孔、鸭嘴"
+    rule: "拉升5%、回调3-15天、不破MA60、MA60上穿、四线同步向上、信号 2 条"
+    enabled: true
+    params:
+      surge_pct: 6.0        # 鸭头阶段 MA20 最小抬升幅度(%)
+      pullback_days: 12     # 鼻孔形成后最大天数
+      support_ma: 60        # 支撑均线
+      max_pullback: 12.0    # 距近期高点最大回撤(%)
+
+  - id: strong_trend
+    name: "强势趋势"
+    tag: "进阶"
+    order: 6
+    desc: "多头排列、短期发散"
+    rule: "MA5>10>20>60、多线多头、MA60上穿 MA60 = 强势、信号 45 条"
+    enabled: false
+    params:
+      ma_list: [5, 10, 20, 60]
+      min_slope_days: 5     # 均线斜率为正的天数
+
+
+  - id: oversold_reversal
+    name: "超跌反转"
+    tag: "量化"
+    order: 7
+    desc: "跌深缩量、守位承接"
+    rule: "跌幅-8%~-1%、不破MA60的80%、量能≥0.8倍、RSI≤35、20日涨幅≤0"
+    enabled: false
+    source: "daily_stock_analysis"
+    params:
+      change_min: -8.0
+      change_max: -1.0
+      break_ma60_ratio: 0.80
+      min_vol_ratio: 0.8
+      max_rsi: 35.0        # 实测最优：RSI≤35 → 胜率67.1% 均收+1.124% 盈亏比1.62
+      max_ret20: 0.0
+      max_3d_drop: -18.0
+
+  - id: shrink_pullback
+    name: "缩量回踩"
+    tag: "量化"
+    order: 8
+    desc: "多头排列、缩量洗盘"
+    rule: "MA5>MA10、价在MA20上、20日量比≤1.5、回踩-2%~8%、ATR≤6.5%"
+    enabled: true
+    source: "daily_stock_analysis"
+    params:
+      vol_ratio_20d_max: 1.5
+      pullback_min: -2.0
+      pullback_max: 8.0
+      atr_max: 6.5
+      min_ma20_slope: -1.0
+
+# ---------- 六维因子（对标幻方因子拆解面板） ----------
+factors:
+  weights:
+    capital: 0.25    # 资金
+    daily: 0.20      # 日线
+    cycle: 0.15      # 周期
+    theme: 0.10      # 题材
+    pattern: 0.15    # 形态
+    ma: 0.15         # 均线
+  # 因子满分
+  max_score: 5.0
+  # 综合分入选线（0~5 分制 → 归一后用于信号排序）
+  min_total: 2.4
+  # ---- 截面因子层（实测最优，见 engine/cross_sec.py 注释）----
+  # 最终分 = 截面分*0.72 + 形态分*0.28，再乘市场闸门
+  cross_weight: 0.72
+  struct_weight: 0.28
+  # 截面排名分位门槛：只保留当日截面前 20%（回测达标口径）
+  cs_top_pct: 0.80
+
+# ---------- 持有期与风控（11年回测实证）----------
+holding:
+  # 收益随持有期放大：1日+0.089% / 5日+0.294% / 10日+0.385%
+  # 5日为收益/风险最优平衡点
+  recommend_days: 5
+  # 扣双边成本后的净期望（5日）
+  cost_per_trade_pct: 0.15
+  # 熊市风控：市场状态为 bear/weak 时建议降仓或空仓
+  # （2018年5日持有 -1.484%，是11年最大年度亏损）
+  bear_action: "空仓观察"
+  weak_action: "半仓"
+
+# ---------- 扫描 / 运行时 ----------
+runtime:
+  scan_interval_sec: 3        # 页面刷新 / 打点间隔（对应截图顶部 3s）
+  scan_interval_min: 5        # 全市场重扫间隔（分钟）
+  max_signals: 200            # 当日信号记录保留上限
+  log_lines: 200              # 运行日志保留行数
+  result_dir: "results"
+  latest_file: "results/latest.json"
+  signals_file: "results/signals.csv"
+  log_file: "logs/run.log"
+  state_file: "results/state.json"
+  # 分时/涨停突发：连续两次扫描涨幅跃升列为"突发"
+  burst_delta: 3.0
+
+# ---------- 推送 ----------
+notify:
+  feishu_webhook: ""
+  wechat_webhook: ""
+  min_push_score: 3.0         # 只推综合分 ≥ 该值的信号
+  push_dedup_min: 30          # 同一标的 N 分钟内不重复推送
+
+# ---------- 展示 ----------
+web:
+  title: "随缘 · AI盯盘工作台"
+  refresh_sec: 3
+  page_size: 200
