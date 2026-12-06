@@ -168,7 +168,7 @@ systemctl status ai-watch-web
 systemctl status ai-watch-scanner
 ```
 
-网页：`http://192.168.3.17:8511/`
+网页：`http://127.0.0.1:8511/`
 
 ---
 
