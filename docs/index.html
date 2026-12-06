@@ -180,9 +180,13 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
     <div id="strategyCards">加载中…</div>
   </div>
 
-  <!-- 右栏：实时行情 + 六维 + 战报 -->
+  <!-- 右栏：当前标的 + 六维 + 实时行情 -->
   <div>
-    <h4 class="sec">全市场实时行情 <span class="status-msg" id="quoteStatus"></span></h4>
+    <h4 class="sec">当前标的（六维拆解·描述性）</h4>
+    <div id="curTarget" class="cur">加载中…</div>
+    <div id="factorBox"></div>
+
+    <h4 class="sec" style="margin-top:16px">全市场实时行情 <span class="status-msg" id="quoteStatus"></span></h4>
 
     <div class="toolbar">
       <input type="text" id="searchBox" placeholder="代码 / 名称 搜索…">
@@ -226,10 +230,6 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
         <tbody id="quoteBody"><tr><td colspan="14" class="status-msg">正在加载全市场行情…</td></tr></tbody>
       </table>
     </div>
-
-    <h4 class="sec" style="margin-top:16px">当前标的（六维拆解·描述性）</h4>
-    <div id="curTarget" class="cur">加载中…</div>
-    <div id="factorBox"></div>
 
     <h4 class="sec">当日战报</h4>
     <div class="wrap3" id="warReport"></div>
