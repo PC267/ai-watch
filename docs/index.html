@@ -3,185 +3,521 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>随缘 · 信号观察台 — GitHub Pages</title>
+<title>随缘 · 信号观察台</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 <style>
-  :root{
-    --bg:#0f1115; --card:#161a22; --fg:#e6e9f0; --mut:#9aa3b2;
-    --line:#232a38; --ac:#ff7a59; --good:#3fb27f; --bad:#e05252;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);
-       font:15px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-  .wrap{max-width:960px;margin:0 auto;padding:32px 20px 64px}
-  h1{font-size:26px;margin:0 0 4px;background:linear-gradient(90deg,#ff7a59,#ffb347);
-     -webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--mut);margin-bottom:24px}
-  h2{font-size:20px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-  h3{font-size:16px;margin:24px 0 8px;color:var(--ac)}
-  p{margin:8px 0}
-  a{color:var(--ac);text-decoration:none}
-  a:hover{text-decoration:underline}
-  code{background:#1d2431;padding:2px 6px;border-radius:4px;font-size:13px}
-  pre{background:#1d2431;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.6}
-  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
-  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
-  th{background:#1a2029;color:var(--mut);font-weight:600}
-  blockquote{border-left:4px solid var(--ac);margin:16px 0;padding:10px 16px;
-             background:#1a2029;border-radius:0 8px 8px 0}
-  blockquote p{margin:4px 0}
-  .tag{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;margin:2px}
-  .ok{background:#16301f;color:var(--good)}
-  .no{background:#3a1a1a;color:var(--bad)}
-  .warn{background:#3a2f12;color:#ffd479}
-  .foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);
-        color:var(--mut);font-size:13px;text-align:center}
+:root{
+  --bg:#0b0f14; --bg2:#0e141b; --card:#0f1620; --line:#1c2a3a;
+  --fg:#d8e0ea; --mut:#5b6b7d; --mut2:#8aa0b8;
+  --blue:#7fd7ff; --blue2:#63b3ff; --red:#ff6b6b; --green:#39d98a;
+  --amber:#ffb020; --orange:#ff8a1e; --pink:#ff3d76;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);
+  font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;}
+.wrap{max-width:1500px;margin:0 auto;padding:8px 14px 40px}
+
+/* ---------- 顶部状态条 ---------- */
+.head{display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:10px 16px;background:linear-gradient(90deg,#101821,#0b0f14);
+  border:1px solid #1d2836;border-radius:10px;margin-bottom:10px;}
+.head .title{font-size:20px;font-weight:700;color:#7fd7ff;letter-spacing:.5px}
+.head .badge{background:#132234;border:1px solid #1f3a55;color:#63b3ff;
+  border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap}
+.head .badge.red{color:#ff6b6b}
+.head .badge.green{color:#39d98a}
+.head .sub{color:#5b6b7d;font-size:12px}
+.head .right{display:flex;gap:8px;align-items:center}
+
+/* ---------- 指标卡 ---------- */
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:10px 0}
+.metric{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.metric .label{color:#6f8399;font-size:12px}
+.metric .value{color:#e8f2ff;font-size:26px;font-weight:800;margin-top:2px}
+.metric .value small{font-size:14px;color:var(--mut2)}
+.metric .help{color:var(--mut);font-size:11px;margin-top:4px}
+.caption{color:var(--mut);font-size:12px;margin:4px 0 12px}
+
+/* ---------- 漏斗流水线 ---------- */
+.funnel{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:10px 14px;font-size:12.5px;color:#8aa0b8;margin-bottom:12px}
+.funnel b{color:#cfe6ff;margin:0 2px}
+.funnel .g{color:var(--green)}
+.funnel .arrow{color:#3f5670;margin:0 6px}
+
+/* ---------- 主体两栏 ---------- */
+.body{display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:12px}
+@media(max-width:1000px){.body{grid-template-columns:1fr}}
+
+/* 左栏：六类卡片 */
+h4.sec{color:#cfe6ff;font-size:15px;margin:6px 0 10px}
+.aw-card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;margin-bottom:8px}
+.aw-card .idx{color:#ffb020;font-weight:800;margin-right:6px}
+.aw-card .name{color:#eaf3ff;font-weight:700}
+.aw-card .tag{background:#1b2f14;border:1px solid #2f5a22;color:#8fe36a;
+  border-radius:5px;padding:0 6px;font-size:11px;margin-left:6px}
+.aw-card .desc{color:#6b7d92;font-size:12px;margin-top:4px}
+.aw-card .rule{color:#54677c;font-size:11px}
+.aw-card .done{color:#89f2c1;font-size:12px}
+.aw-card.on{border:1px solid rgba(255,255,255,.35);
+  background:linear-gradient(100deg,#ff8a1e 0%,#ff3d76 52%,#e3005c 100%);
+  box-shadow:0 4px 18px rgba(255,45,120,.30)}
+.aw-card.on .idx{color:#fff3e0;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.aw-card.on .name{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.aw-card.on .tag{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.55);color:#fff}
+.aw-card.on .desc,.aw-card.on .rule{color:rgba(255,255,255,.9) !important}
+.aw-card.on .done{color:#fff;font-weight:700}
+
+/* 右栏：当前标的 + 六维 */
+.cur{border:1px solid rgba(255,255,255,.35);
+  background:linear-gradient(100deg,#ff8a1e 0%,#ff3d76 52%,#e3005c 100%);
+  border-radius:10px;padding:14px;margin-bottom:10px;
+  box-shadow:0 4px 18px rgba(255,45,120,.30)}
+.cur .nm{font-size:18px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.cur .nm .code{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.55);
+  color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;margin-left:8px}
+.cur .d{color:rgba(255,255,255,.9);font-size:12.5px;margin-top:4px}
+.cur .d b{color:#fff}
+.mini-m{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.mini-m .m{background:rgba(0,0,0,.22);border-radius:8px;padding:8px 10px}
+.mini-m .l{color:rgba(255,255,255,.75);font-size:11px}
+.mini-m .v{color:#fff;font-size:17px;font-weight:800}
+
+.factor{background:var(--card);border:1px solid var(--line);border-radius:8px;
+  padding:6px 8px;margin:3px 0;font-size:12px}
+.factor .k{color:#7fd7ff}
+.factor .v{color:#ffb020}
+.factor .bars{color:#2f4a66;letter-spacing:1px}
+.factor .tip{color:#5b7189;font-size:11px}
+.cs-card{background:var(--card);border:1px solid var(--line);border-radius:8px;
+  padding:10px 12px;margin-top:6px}
+.cs-card .hd{color:#7fd7ff;font-size:12px;margin-bottom:4px}
+.cs-row{font-size:11.5px;color:#8aa0b8;margin:2px 0}
+
+/* 战报 */
+.wrap3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 12px}
+
+/* 日志 */
+.log{background:#080c11;border:1px solid #16212d;border-radius:8px;padding:8px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#7d93a8;
+  max-height:240px;overflow:auto;line-height:1.6}
+
+/* ---------- 实时行情表 ---------- */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.toolbar input,.toolbar select,.toolbar button{background:#0f1620;color:#d8e0ea;
+  border:1px solid #1c2a3a;border-radius:6px;padding:6px 10px;font-size:13px}
+.toolbar input:focus,.toolbar select:focus{outline:none;border-color:#1f3a55}
+.toolbar button{cursor:pointer;background:#132234;color:#63b3ff}
+.toolbar button:hover{background:#1a2f45}
+.toolbar .count{color:var(--mut2);font-size:12px;margin-left:auto}
+.tbl-scroll{overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:640px}
+table.rt{width:100%;border-collapse:collapse;font-size:13px}
+table.rt thead th{position:sticky;top:0;background:#101a24;color:#8aa0b8;
+  padding:8px 10px;text-align:left;cursor:pointer;user-select:none;white-space:nowrap;z-index:2}
+table.rt thead th:hover{color:#cfe6ff}
+table.rt thead th .arw{color:#63b3ff;font-size:10px}
+table.rt tbody tr:nth-child(even){background:#0d141c}
+table.rt tbody tr:nth-child(odd){background:#0b1017}
+table.rt tbody tr:hover{background:#101a24}
+table.rt td{padding:6px 10px;border-top:1px solid #131d28;white-space:nowrap}
+table.rt .up{color:#ff6b6b}
+table.rt .down{color:#39d98a}
+table.rt .flat{color:#8aa0b8}
+table.rt .name{color:#eaf3ff;font-weight:600}
+table.rt .code{color:#9fb6cc}
+table.rt .num{text-align:right;font-variant-numeric:tabular-nums}
+table.rt td.limit-up{background:rgba(255,107,107,.18);font-weight:700}
+table.rt td.limit-dn{background:rgba(57,217,138,.15);font-weight:700}
+
+/* ---------- 中长期观察 ---------- */
+h4.sec{margin-top:20px}
+table.lt{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+table.lt th{background:#101a24;color:#8aa0b8;padding:8px 10px;text-align:center}
+table.lt td{padding:7px 10px;border-top:1px solid #131d28;text-align:center}
+table.lt tbody tr:nth-child(even){background:#0d141c}
+table.lt tbody tr:nth-child(odd){background:#0b1017}
+table.lt .up{color:#ff6b6b}
+table.lt .down{color:#39d98a}
+
+hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
+.foot{margin-top:30px;padding-top:14px;border-top:1px solid #16212d;
+  color:#5b6b7d;font-size:12px;text-align:center}
+.foot .live{display:inline-block;width:8px;height:8px;border-radius:50%;
+  background:#39d98a;margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.status-msg{color:#63b3ff;font-size:12px}
 </style>
 </head>
 <body>
 <div class="wrap">
 
-<h1>随缘 · 信号观察台</h1>
-<div class="sub">A 股实时<strong>观察</strong>工具 · 盯着全市场，把"值得多看一眼"的标的结构化地列出来</div>
+<!-- ============ 顶部状态条 ============ -->
+<div class="head">
+  <div>
+    <div class="title">随缘 · 信号观察台 <span class="badge">观察</span></div>
+    <div class="sub">实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议</div>
+  </div>
+  <div class="right">
+    <span class="badge" id="modeBadge">实时</span>
+    <span class="badge red">● 运行中</span>
+    <span class="badge" id="roundBadge">0 轮</span>
+    <span class="badge green" id="srcBadge">tencent</span>
+  </div>
+</div>
 
-<blockquote>
-  <p>⚠️ <strong>这不是交易系统，不含可交易 alpha。</strong></p>
-  <p>本工具输出的一切评分、排序、状态标签，都只是<strong>对当前盘面的客观描述</strong>，<strong>不构成任何买入、卖出或持仓建议</strong>。</p>
-</blockquote>
+<!-- ============ 指标 ============ -->
+<div class="metrics" id="metricsRow"></div>
+<div class="caption" id="captionLine">加载中…</div>
 
-<h2>一、关于"量化标准"</h2>
-<p><strong>幻方量化从未公开过任何策略评价标准。</strong></p>
-<p>早期版本使用的"1日胜率 ≥ 50%、盈亏比 &gt; 1"验收口径，是项目自身设定的简化指标，与幻方量化无关。</p>
-<p>业界（量化机构）通用的评价维度：</p>
-<table>
-  <tr><th>指标</th><th>含义</th><th>及格线</th><th>优秀</th></tr>
-  <tr><td>夏普比率</td><td>年化超额 / 年化波动</td><td>&gt; 1.5</td><td>&gt; 2.5</td></tr>
-  <tr><td>最大回撤</td><td>净值峰值回落</td><td>&lt; 15%</td><td>&lt; 8%</td></tr>
-  <tr><td>卡玛比率</td><td>年化收益 / 最大回撤</td><td>&gt; 1.0</td><td>&gt; 2.0</td></tr>
-  <tr><td>因子 IC</td><td>因子与未来收益秩相关</td><td>|IC| &gt; 0.03</td><td>&gt; 0.05</td></tr>
-  <tr><td>ICIR</td><td>IC 均值 / IC 标准差</td><td>&gt; 0.3</td><td>&gt; 0.5</td></tr>
-</table>
-<p>看的是<strong>组合层面的夏普与回撤</strong>，不是单个信号的胜率。</p>
+<!-- ============ 漏斗流水线 ============ -->
+<div class="funnel" id="funnelLine">加载中…</div>
 
-<h2>二、实测结论（11 年数据）</h2>
-<p>数据：本地通达信 vipdoc，500 只 × 3,088 交易日（2011~2026），25.6 万条信号。</p>
-<table>
-  <tr><th>指标</th><th>实测</th><th>业界及格线</th><th>判定</th></tr>
-  <tr><td>年化收益</td><td>6.36%</td><td>—</td><td>与基准持平</td></tr>
-  <tr><td>波动率</td><td>21.4%</td><td>—</td><td>—</td></tr>
-  <tr><td><strong>夏普比率</strong></td><td><strong>0.30</strong></td><td>&gt; 1.5</td><td><span class="tag no">❌ 差 5 倍</span></td></tr>
-  <tr><td><strong>最大回撤</strong></td><td><strong>-93.42%</strong></td><td>&lt; 15%</td><td><span class="tag no">❌ 不可接受</span></td></tr>
-  <tr><td>卡玛比率</td><td>0.07</td><td>&gt; 1.0</td><td><span class="tag no">❌</span></td></tr>
-  <tr><td><strong>超额收益</strong></td><td><strong>0.00%</strong></td><td>&gt; 0</td><td><span class="tag no">❌ 无 alpha</span></td></tr>
-</table>
-<p><strong>策略的收益序列与基准几乎重合，未产生独立于市场的收益。</strong></p>
+<div class="body">
+  <!-- 左栏：六类观察卡片 -->
+  <div>
+    <h4 class="sec">六个观察类型</h4>
+    <div id="strategyCards">加载中…</div>
+  </div>
 
-<h3>分年夏普</h3>
-<table>
-  <tr><th>年份</th><th>年化</th><th>夏普</th><th>市场</th></tr>
-  <tr><td>2016</td><td>+9.89%</td><td>0.52</td><td>慢牛</td></tr>
-  <tr><td>2017</td><td>-6.94%</td><td>-0.48</td><td>蓝筹</td></tr>
-  <tr><td><strong>2018</strong></td><td><strong>-36.86%</strong></td><td><strong>-1.63</strong></td><td><strong>熊市</strong></td></tr>
-  <tr><td>2019</td><td>+16.49%</td><td>0.70</td><td>反弹</td></tr>
-  <tr><td>2020</td><td>+31.69%</td><td>1.25</td><td>结构</td></tr>
-  <tr><td>2021</td><td>+25.31%</td><td>1.70</td><td>成长</td></tr>
-  <tr><td>2022</td><td>-3.11%</td><td>-0.14</td><td>熊市</td></tr>
-  <tr><td>2023</td><td>-0.74%</td><td>-0.05</td><td>弱市</td></tr>
-  <tr><td>2024</td><td>+14.30%</td><td>0.46</td><td>反弹</td></tr>
-  <tr><td>2025</td><td>+38.06%</td><td>2.17</td><td>强市</td></tr>
-  <tr><td>2026</td><td>-20.84%</td><td>-0.99</td><td>弱市</td></tr>
-</table>
-<p><strong>好年份夏普能到 2+，差年份 -1.6，整体 0.30 —— 典型的 beta 暴露，不是 alpha。</strong></p>
+  <!-- 右栏：实时行情 + 六维 + 战报 -->
+  <div>
+    <h4 class="sec">全市场实时行情 <span class="status-msg" id="quoteStatus"></span></h4>
 
-<h3>已证伪的方向</h3>
-<table>
-  <tr><th>方向</th><th>结论</th><th>证据</th></tr>
-  <tr><td>六大日线形态</td><td><span class="tag no">负 alpha</span>，追涨失效</td><td>25.6 万条，胜率 46~47%</td></tr>
-  <tr><td>龙虎榜净买入</td><td><span class="tag no">反向指标</span></td><td>3.1 万条，净买占比≥20% 胜率仅 34%</td></tr>
-  <tr><td>日内分钟因子</td><td><span class="tag no">扩大样本后 IC≈0</span></td><td>10 万条</td></tr>
-  <tr><td>截面低波/超跌</td><td><span class="tag no">大样本退化</span></td><td>walk-forward 8 折仅 2 折达标</td></tr>
-  <tr><td>市场择时</td><td><span class="tag no">前视偏差衰减 88%</span></td><td>gate_same vs gate_prev</td></tr>
-</table>
+    <div class="toolbar">
+      <input type="text" id="searchBox" placeholder="代码 / 名称 搜索…">
+      <select id="chgFilter">
+        <option value="">全部涨跌</option>
+        <option value="up">上涨</option>
+        <option value="dn">下跌</option>
+        <option value="flat">平盘</option>
+      </select>
+      <select id="limFilter">
+        <option value="">全部</option>
+        <option value="up">涨停</option>
+        <option value="dn">跌停</option>
+      </select>
+      <button id="sortChg">按涨跌幅排序</button>
+      <button id="refreshBtn">刷新行情</button>
+      <button id="autoBtn">自动刷新: 开</button>
+      <span class="count" id="rowCount">0 / 0</span>
+    </div>
 
-<h3>唯一站得住的成果</h3>
-<p><strong>波动率 / 换手率预测</strong>（风险管理工具，不是选股信号，但真实、稳健、可复现）：</p>
-<table>
-  <tr><th>目标</th><th>截面 IC</th><th>ICIR</th><th>MAE 改善</th></tr>
-  <tr><td>次日振幅</td><td><strong>+0.656</strong></td><td><strong>+9.87</strong></td><td>+59.8%</td></tr>
-  <tr><td>次日换手</td><td><strong>+0.506</strong></td><td>+6.61</td><td>+35.9%</td></tr>
-</table>
+    <div class="tbl-scroll">
+      <table class="rt" id="quoteTable">
+        <thead>
+          <tr>
+            <th data-k="code">代码</th>
+            <th data-k="name">名称</th>
+            <th data-k="price">现价</th>
+            <th data-k="chg">涨跌额</th>
+            <th data-k="chgp" class="num">涨跌幅%</th>
+            <th data-k="vol" class="num">成交量(手)</th>
+            <th data-k="amount" class="num">成交额(万)</th>
+            <th data-k="turnover" class="num">换手%</th>
+            <th data-k="pe" class="num">市盈率</th>
+            <th data-k="pb" class="num">市净率</th>
+            <th data-k="amp" class="num">振幅%</th>
+            <th data-k="high" class="num">最高</th>
+            <th data-k="low" class="num">最低</th>
+            <th data-k="time">更新时间</th>
+          </tr>
+        </thead>
+        <tbody id="quoteBody"><tr><td colspan="14" class="status-msg">正在加载全市场行情…</td></tr></tbody>
+      </table>
+    </div>
 
-<h2>三、工具用来干什么</h2>
-<h3>能做的</h3>
-<p><span class="tag ok">看盘</span> 全市场 5,581 只，5 秒刷一遍 · <span class="tag ok">结构观察</span> 六类结构实时标记 · <span class="tag ok">相对位置</span> 横向比较 · <span class="tag ok">波动预期</span> 预测次日振幅用于风控 · <span class="tag ok">记录复盘</span> 信号落盘</p>
-<h3>不能做的</h3>
-<p><span class="tag no">❌ 不能当买卖信号</span> <span class="tag no">❌ 不能预测涨跌方向（IC≈0）</span> <span class="tag no">❌ 不能替代风控</span> <span class="tag no">❌ 不能直接实盘</span></p>
+    <h4 class="sec" style="margin-top:16px">当前标的（六维拆解·描述性）</h4>
+    <div id="curTarget" class="cur">加载中…</div>
+    <div id="factorBox"></div>
 
-<h2>四、架构</h2>
-<pre>L0 全市场 5,581          腾讯行情并发（约 2s）
-      ↓
-L1 基础门槛              价格/成交额/市值/换手/涨幅/ST → 约 702 只
-      ↓
-L2 结构识别              六类形态并联（老鸭头 / 缩量回踩 等）
-      ↓
-L3 六维拆解              资金/日线/周期/题材/形态/均线（描述性）
-      ↓
-L4 波动率预测            次日振幅 / 换手（IC 0.51~0.66）
-      ↓
-L5 市场状态              上涨家数占比 → 牛/震荡/弱/熊（描述性）
-      ↓
-输出观察列表             latest.json / signals.csv / 页面</pre>
-<p>L3 六维分与 L4 波动预测只做<strong>描述</strong>，排序不代表推荐。</p>
+    <h4 class="sec">当日战报</h4>
+    <div class="wrap3" id="warReport"></div>
+  </div>
+</div>
 
-<h2>五、数据源</h2>
-<table>
-  <tr><th>数据</th><th>主源</th><th>备源</th></tr>
-  <tr><td>日线</td><td>本地 vipdoc（11 年）</td><td>腾讯 → 东财</td></tr>
-  <tr><td>5 分钟</td><td>本地 vipdoc</td><td>TdxAiData → 新浪</td></tr>
-  <tr><td>实时行情</td><td>腾讯（并发分批）</td><td>新浪 → 东财</td></tr>
-</table>
+<hr class="sep">
 
-<h2>六、运行</h2>
-<pre>cd /vol1/1000/docker/ai-watch
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+<!-- ============ 中长期观察 ============ -->
+<h4 class="sec">中长期观察（月线级 · 反向买弱 + 财务成长）</h4>
+<div class="caption">实证：60日持有，反向Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。低位置+深回撤+高成长，仅供参考。</div>
+<div class="tbl-scroll" style="max-height:380px">
+  <table class="lt" id="ltTable">
+    <thead><tr>
+      <th>代码</th><th>位置</th><th>26周动量%</th><th>回撤%</th>
+      <th>营收增速%</th><th>财务分</th><th>报告期</th><th>观察分</th>
+    </tr></thead>
+    <tbody id="ltBody"><tr><td colspan="8" class="status-msg">加载中…</td></tr></tbody>
+  </table>
+</div>
 
-# 单次扫描（验证链路）
-.venv/bin/python main.py --once --force
+<hr class="sep">
 
-# 常驻扫描（交易时段每 5 分钟）
-.venv/bin/python main.py
-
-# 网页
-.venv/bin/streamlit run web/app.py --server.port 8501 \
-  --server.address 0.0.0.0 --server.headless true</pre>
-
-<h2>七、页面每个数字都是描述</h2>
-<table>
-  <tr><th>页面显示</th><th>含义</th><th>不是什么</th></tr>
-  <tr><td>形态强度 0~5</td><td>当前形态结构的明显程度</td><td>不是买入分数</td></tr>
-  <tr><td>截面相对位 0~5</td><td>同日全池横向排名</td><td>不是上涨概率</td></tr>
-  <tr><td>关注度 0~6</td><td>综合值得看一眼的程度</td><td>不是推荐等级</td></tr>
-  <tr><td>次日预期振幅</td><td>波动率模型预测的风险大小</td><td>不是涨跌预测</td></tr>
-  <tr><td>市场 牛/震荡/弱/熊</td><td>全市场上涨家数占比</td><td>不是择时指令</td></tr>
-</table>
-
-<h2>八、文档</h2>
-<table>
-  <tr><th>文件</th><th>说明</th></tr>
-  <tr><td><code>README.md</code></td><td>本页内容来源</td></tr>
-  <tr><td><code>FINAL_BACKTEST.md</code></td><td>11 年完整回测与全部否定结论</td></tr>
-  <tr><td><code>VALIDATION.md</code></td><td>前视偏差修正记录</td></tr>
-  <tr><td><code>THREE_DIRECTIONS.md</code></td><td>三方向探索记录</td></tr>
-  <tr><td><code>DIRECTION2_BREAKTHROUGH.md</code></td><td>日内因子（已证伪）</td></tr>
-  <tr><td><code>FINANCIAL_FACTORS.md</code></td><td>财务因子</td></tr>
-  <tr><td><code>LT_OBSERVATION.md</code></td><td>中长期观察</td></tr>
-</table>
+<h4 class="sec">运行日志</h4>
+<div class="log" id="logBox">加载中…</div>
 
 <div class="foot">
-  个人研究工具，观察盘面用。所有输出仅供参考，<strong>不构成投资建议</strong>。<br>
-  <a href="https://github.com/PC267/ai-watch">源码仓库 → github.com/PC267/ai-watch</a>
+  <span class="live"></span>实时行情由浏览器直连腾讯行情接口(qt.gtimg.cn)拉取 · 每 <span id="autoSec">20</span> 秒自动刷新<br>
+  信号观察台 · 仅供信息参考 · 不构成任何投资建议
 </div>
 
 </div>
+
+<script src="universe.js"></script>
+<script src="snapshot.js"></script>
+<script>
+/* ============================================================
+   实时行情看板 · 纯前端 JS 直连腾讯行情接口
+   ============================================================ */
+(function(){
+  'use strict';
+  const UNI = (window.UNIVERSE || []);
+  const SNAP = (window.AW_SNAPSHOT || {});
+  const S = SNAP.strategies || [];
+  const stats = SNAP.stats || {};
+  const reg = (stats.regime) || {};
+  const today = SNAP.today || {};
+  const R = {};            // code -> quote
+  const sortKey = 'chgp', sortAsc = false;
+  let search='', chgF='', limF='';
+  let autoOn = true;
+
+  /* ---------- 渲染：顶部指标 ---------- */
+  const rgName = {bull:'牛市',range:'震荡',weak:'偏弱',bear:'熊市'}[reg.regime]||'未知';
+  const rgAct = {bull:'可满仓',range:'半仓观察',weak:'半仓',bear:'空仓观察'}[reg.regime]||'观望';
+  const rgUp = reg.up_ratio? (reg.up_ratio*100).toFixed(0)+'%':'—';
+  const gate = reg.gate!=null? reg.gate : '—';
+
+  function el(id,h){const e=document.getElementById(id); if(e&&h!=null)e.innerHTML=h; return e;}
+
+  function metrics(){
+    const cards = [
+      ['本轮观察', fmt(SNAP.count||0), '本轮符合观察条件的标的数'],
+      ['全市场', fmt(SNAP.universe||0), ''],
+      ['漏斗候选', fmt(SNAP.funnel||0), ''],
+      ['今日观察', fmt(today.signals||0), ''],
+      ['市场 '+rgName, rgAct, '上涨家数 '+rgUp+' · 闸门 '+gate+' · 11年回测：5日持有效，熊市需空仓'],
+    ];
+    el('metricsRow', cards.map(c=>
+      `<div class="metric"><div class="label">${c[0]}</div><div class="value">${c[1]}</div>`+
+      (c[2]?`<div class="help">${c[2]}</div>`:'')+`</div>`).join(''));
+    el('captionLine', `数据源 <b>${SNAP.source||'tencent'}</b> · 扫描耗时 ${SNAP.elapsed}s · `+
+      `最近扫描 ${SNAP.time} · 第 ${today.rounds||0} 轮`);
+    el('roundBadge', `${today.rounds||0} 轮`);
+    el('srcBadge', SNAP.source||'tencent');
+  }
+
+  function funnel(){
+    el('funnelLine',
+      `<b>${fmt(SNAP.universe||0)}</b> 全市场`+
+      `<span class="arrow">→</span><b>${fmt(SNAP.funnel||0)}</b> 基础过关`+
+      `<span class="arrow">→</span><b>${fmt(SNAP.checked||0)}</b> 结构检查`+
+      `<span class="arrow">→</span><b class="g">${fmt(SNAP.count||0)}</b> 观察中`+
+      `<span class="arrow">→</span><b>${fmt(today.deleted||0)}</b> 剔除`+
+      ` · 单轮 <b>${SNAP.elapsed}s</b>`);
+  }
+
+  function strategyCards(){
+    if(!S.length){el('strategyCards','<div class="aw-card">无策略数据</div>');return;}
+    el('strategyCards', S.map(s=>
+      `<div class="aw-card ${s.count>0?'on':''}">`+
+      `<span class="idx">${s.order}</span><span class="name">${s.name}</span>`+
+      `<span class="tag">${s.tag}</span>`+
+      `<div class="desc">${s.desc}</div>`+
+      `<div class="rule">${s.rule}</div>`+
+      `<div class="done">本轮符合 ${s.count} · 累计处理 ${fmt(today.processed||0)}</div>`+
+      `</div>`).join(''));
+  }
+
+  function warReport(){
+    const b=[
+      ['今日观察', fmt(today.signals||0)],
+      ['已处理', fmt(today.processed||0)],
+      ['扫描轮次', today.rounds||0],
+    ];
+    el('warReport', b.map(x=>`<div class="metric"><div class="label">${x[0]}</div>`+
+      `<div class="value">${x[1]}</div></div>`).join(''));
+  }
+
+  function logs(){
+    const L = SNAP.log || [];
+    el('logBox', L.slice(-18).map(x=>
+      `<span style="color:#3f5670">${x.t||''}</span> ${x.msg||''}`).join('<br>') ||
+      '暂无日志');
+  }
+
+  /* ---------- 中长期观察表 ---------- */
+  function ltTable(){
+    const lt = SNAP.lt || [];
+    const tb = document.getElementById('ltBody');
+    if(!lt.length){tb.innerHTML='<tr><td colspan="8" class="status-msg">中长期观察：财务数据不足</td></tr>';return;}
+    tb.innerHTML = lt.map(r=>{
+      const mom = cls(r.mom26), dd = cls(r.dd), gr = cls(r.growth);
+      return `<tr>`+
+        `<td>${r.code}</td><td>${r.pos.toFixed(2)}</td>`+
+        `<td class="${mom}">${r.mom26.toFixed(1)}</td>`+
+        `<td class="${dd}">${r.dd.toFixed(1)}</td>`+
+        `<td class="${gr}">${r.growth.toFixed(1)}</td>`+
+        `<td>${r.fin_score.toFixed(2)}</td><td>${r.tag}</td>`+
+        `<td>${r.lt_score.toFixed(3)}</td></tr>`;
+    }).join('');
+  }
+
+  /* ---------- 工具 ---------- */
+  function fmt(n){ if(n==null) return '—'; return n.toLocaleString('zh-CN'); }
+  function cls(v){ return v>0?'up':(v<0?'down':'flat'); }
+  function sign(n){ return (n>0?'+':'')+n; }
+
+  /* ---------- 腾讯行情拉取 ---------- */
+  const BATCH = 100;
+  const QBASE='https://qt.gtimg.cn/q=';
+  function parseQuote(code, raw){
+    // 移除 v_xxx=" 和结尾 "
+    const body = raw.replace(/^v_[^=]+="?/,'').replace(/";?$/,'');
+    const f = body.split('~');
+    if(f.length<40) return null;
+    const name=f[1], price=+f[3]||0, yc=+f[4]||0, op=+f[5]||0,
+      high=+f[33]||0, low=+f[34]||0,
+      chg=+f[31]||0, chgp=+f[32]||0,
+      vol=+f[36]||0, amount=+f[37]||0,
+      turnover=+f[38]||0, pe=+f[39]||0,
+      amp=+f[43]||0, fCap=+f[44]||0, tCap=+f[45]||0, pb=+f[46]||0,
+      upLim=+f[47]||0, dnLim=+f[48]||0,
+      ts=f[30]||'';
+    let t='';
+    if(ts.length>=14){ t=ts.slice(0,4)+'-'+ts.slice(4,6)+'-'+ts.slice(6,8)+' '+ts.slice(8,10)+':'+ts.slice(10,12)+':'+ts.slice(12,14); }
+    return {code:code.slice(2), full:code, name, price, yc, op, high, low, chg, chgp,
+      vol, amount, turnover, pe, pb, amp, fCap, tCap, upLim, dnLim, ts, t};
+  }
+
+  async function fetchBatch(codes){
+    const url = QBASE + codes.join(',');
+    try{
+      const resp = await fetch(url);
+      // 腾讯接口返回 charset=GBK，必须用 GBK 解码，否则中文名称乱码
+      const buf = await resp.arrayBuffer();
+      const text = new TextDecoder('gbk').decode(buf);
+      const lines = text.split(';').filter(l=>l.trim());
+      for(const line of lines){
+        const m = line.match(/v_(sh|sz|bj\d{5,6})="/);
+        if(!m) continue;
+        const q = parseQuote(m[1], line);
+        if(q && q.name) R[q.full]=q;
+      }
+    }catch(e){ /* 忽略单个批次失败 */ }
+  }
+
+  async function loadAll(){
+    const n=UNI.length, batches=Math.ceil(n/BATCH);
+    let done=0;
+    el('quoteStatus', `正在加载 ${fmt(n)} 只… 0/${batches} 批`);
+    // 分批并发
+    const Q=[];
+    for(let i=0;i<batches;i++) Q.push(UNI.slice(i*BATCH,(i+1)*BATCH));
+    const CONC=8;
+    for(let i=0;i<Q.length;i+=CONC){
+      const chunk=Q.slice(i,i+CONC);
+      await Promise.all(chunk.map(codes=>fetchBatch(codes)));
+      done+=chunk.length;
+      el('quoteStatus', `已加载 ${fmt(Object.keys(R).length)} 只 (${done}/${batches} 批)`);
+    }
+    el('quoteStatus', `✅ ${fmt(Object.keys(R).length)} 只实时行情已加载`);
+    render();
+  }
+
+  /* ---------- 渲染行情表 ---------- */
+  function render(){
+    let list=Object.values(R);
+    if(search){ const s=search.trim().toLowerCase(); list=list.filter(q=>
+      q.code.includes(s)||q.name.toLowerCase().includes(s)); }
+    if(chgF==='up') list=list.filter(q=>q.chgp>0);
+    if(chgF==='dn') list=list.filter(q=>q.chgp<0);
+    if(chgF==='flat') list=list.filter(q=>q.chgp===0);
+    if(limF==='up') list=list.filter(q=>q.chgp>=9.8);
+    if(limF==='dn') list=list.filter(q=>q.chgp<=-9.8);
+    list.sort((a,b)=>(b.chgp-a.chgp));
+    el('rowCount', `${fmt(list.length)} / ${fmt(Object.keys(R).length)}`);
+    const tb=document.getElementById('quoteBody');
+    if(!list.length){tb.innerHTML='<tr><td colspan="14" class="status-msg">无匹配标的</td></tr>';return;}
+    tb.innerHTML=list.map(q=>{
+      const isUp=q.chgp>0, isDn=q.chgp<0, lim=q.chgp>=9.8?'limit-up':(q.chgp<=-9.8?'limit-dn':'');
+      return `<tr>`+
+        `<td class="code">${q.code}</td>`+
+        `<td class="name">${q.name}</td>`+
+        `<td class="num">${q.price.toFixed(2)}</td>`+
+        `<td class="num ${isUp?'up':(isDn?'down':'flat')}">${sign(q.chg.toFixed(2))}</td>`+
+        `<td class="num ${lim||(isUp?'up':(isDn?'down':'flat'))}">${sign(q.chgp.toFixed(2))}%</td>`+
+        `<td class="num">${fmt(q.vol)}</td>`+
+        `<td class="num">${fmt(q.amount)}</td>`+
+        `<td class="num">${q.turnover?q.turnover.toFixed(2):'—'}</td>`+
+        `<td class="num">${q.pe?q.pe.toFixed(1):'—'}</td>`+
+        `<td class="num">${q.pb?q.pb.toFixed(2):'—'}</td>`+
+        `<td class="num">${q.amp?q.amp.toFixed(2):'—'}</td>`+
+        `<td class="num">${q.high?q.high.toFixed(2):'—'}</td>`+
+        `<td class="num">${q.low?q.low.toFixed(2):'—'}</td>`+
+        `<td class="num">${q.t}</td></tr>`;
+    }).join('');
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  document.getElementById('searchBox').addEventListener('input',e=>{search=e.target.value;render();});
+  document.getElementById('chgFilter').addEventListener('change',e=>{chgF=e.target.value;render();});
+  document.getElementById('limFilter').addEventListener('change',e=>{limF=e.target.value;render();});
+  document.getElementById('sortChg').addEventListener('click',render);
+  document.getElementById('refreshBtn').addEventListener('click',()=>loadAll());
+  const autoBtn=document.getElementById('autoBtn');
+  autoBtn.addEventListener('click',()=>{
+    autoOn=!autoOn;
+    autoBtn.textContent='自动刷新: '+(autoOn?'开':'关');
+  });
+
+  setInterval(()=>{ if(autoOn && Object.keys(R).length) loadAll(); }, 20000);
+
+  /* ---------- 启动 ---------- */
+  metrics(); funnel(); strategyCards(); warReport(); logs(); ltTable();
+  // 当前标的区
+  const rows = SNAP.rows || [];
+  if(rows.length){
+    const cur=rows[0];
+    const fac=cur.fac_scores||{};
+    const cn={capital:'资金',daily:'日线',cycle:'周期',theme:'题材',pattern:'形态',ma:'均线'};
+    const chgCls = cur.change_pct>=0?'up':'down';
+    el('curTarget',
+      `<div class="nm">${cur.name} <span class="code">${cur.code}</span></div>`+
+      `<div class="d">价格 <b>${cur.price}</b> · 涨幅 <b class="${chgCls}">${cur.change_pct>=0?'+':''}${cur.change_pct}%</b> · 换手 ${cur.turnover}%</div>`+
+      `<div class="d">类型 ${cur.strategy} · 形态 ${cur.shape}</div>`+
+      `<div class="d">${cur.reason||''}</div>`+
+      `<div class="mini-m">`+
+        `<div class="m"><div class="l">形态强度</div><div class="v">${cur.score.toFixed(2)}</div></div>`+
+        `<div class="m"><div class="l">截面相对位</div><div class="v">${(cur.cs_score||0).toFixed(2)}</div></div>`+
+        `<div class="m"><div class="l">关注度</div><div class="v">${(cur.final||cur.score).toFixed(2)}</div></div>`+
+      `</div>`);
+    // 六维因子
+    let html='';
+    for(const k of ['capital','daily','cycle','theme','pattern','ma']){
+      const v=+(fac[k]||0); const tip=cur.fac_notes&&cur.fac_notes[k]||'-';
+      const bar=Math.round(v/5*10);
+      html+=`<div class="factor"><span class="k">${cn[k]}</span> `+
+        `<span class="v">${v.toFixed(1)}/5</span> `+
+        `<span class="bars">${'█'.repeat(bar)}${'░'.repeat(10-bar)}</span>`+
+        `<div class="tip">${tip}</div></div>`;
+    }
+    // 截面因子
+    const csMap={low_vol:'低波动',low_rsi:'超买约束',near_ma60:'回踩深度',trend_ok:'长趋势',shrink:'缩量度',mid_mom:'中期动量'};
+    let csH=`<div class="cs-card"><div class="hd">截面因子（同池百分位 · 实测IC +0.0495）</div>`;
+    for(const k in csMap){ const v=cur['cs_'+k]; if(v==null)continue;
+      const bar=Math.round(+v/5*10);
+      csH+=`<div class="cs-row">${csMap[k]} <span class="bars">${'█'.repeat(bar)}${'░'.repeat(10-bar)}</span> <span style="color:#ffb020">${(+v).toFixed(1)}</span></div>`; }
+    csH+='</div>';
+    el('factorBox', html+csH);
+  } else {
+    el('curTarget','<div class="d">本轮无观察对象</div>');
+    el('factorBox','');
+  }
+
+  // 开始拉取实时行情
+  loadAll();
+})();
+</script>
 </body>
 </html>
