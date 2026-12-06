@@ -256,7 +256,7 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
 <div class="log" id="logBox">加载中…</div>
 
 <div class="foot">
-  <span class="live"></span>观察记录 · 服务端扫描结果 · 不实时拉取行情<br>
+  <span class="live"></span>观察记录行情字段实时刷新（浏览器直连腾讯行情接口 qt.gtimg.cn · 每20秒）<br>
   信号观察台 · 仅供信息参考 · 不构成任何投资建议
 </div>
 
@@ -399,6 +399,48 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
     }).join('');
   }
 
+  /* ---------- 实时行情刷新（腾讯接口，覆盖观察记录行情字段） ---------- */
+  const LIVE = {};  // code -> {price, change_pct, turnover, pe, pb, high, low}
+  function marketPrefix(code){
+    const c=String(code);
+    if(/^[569]/.test(c)) return 'sh'+c;
+    if(/^[0123]/.test(c)) return 'sz'+c;
+    if(/^[48]/.test(c)) return 'bj'+c;
+    return 'sh'+c;
+  }
+  async function refreshLive(){
+    if(!RECS.length) return;
+    const B=10;
+    const all = RECS.map(r=>marketPrefix(r.code));
+    const chunks=[]; for(let i=0;i<all.length;i+=B) chunks.push(all.slice(i,i+B));
+    for(const chunk of chunks){
+      try{
+        const resp = await fetch('https://qt.gtimg.cn/q='+chunk.join(','));
+        const buf = await resp.arrayBuffer();
+        const text = new TextDecoder('gbk').decode(buf);
+        const lines = text.split(';').filter(l=>l.trim());
+        for(const line of lines){
+          const m = line.match(/v_(sh|sz|bj\d{5,6})="/);
+          if(!m) continue;
+          const f = line.replace(/^v_[^=]+="?/,'').replace(/";?$/,'').split('~');
+          if(f.length<40) continue;
+          const code = m[1].slice(2);
+          LIVE[code] = {
+            price: +f[3]||0, change_pct: +f[32]||0,
+            turnover: +f[38]||0, pe: +f[39]||0,
+            pb: +f[46]||0, high: +f[33]||0, low: +f[34]||0,
+            ts: f[30]||''
+          };
+        }
+      }catch(e){ /* 忽略单个批次失败 */ }
+    }
+    // 用实时行情覆盖观察记录的行情字段
+    for(const r of RECS){ const l=LIVE[r.code]; if(l){
+      r.price=l.price; r.change_pct=l.change_pct; r.turnover=l.turnover;
+    }}
+    render();
+  }
+
   /* ---------- 事件绑定 ---------- */
   document.getElementById('searchBox').addEventListener('input',e=>{search=e.target.value;render();});
   document.getElementById('chgFilter').addEventListener('change',e=>{chgF=e.target.value;render();});
@@ -452,6 +494,9 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
 
   // 渲染观察记录
   render();
+  // 实时行情：首次刷新 + 每20秒刷新（覆盖观察记录行情字段）
+  refreshLive();
+  setInterval(refreshLive, 20000);
 })();
 </script>
 </body>
