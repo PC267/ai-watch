@@ -90,6 +90,14 @@ h4.sec{color:#cfe6ff;font-size:15px;margin:6px 0 10px}
 .factor .v{color:#ffb020}
 .factor .bars{color:#2f4a66;letter-spacing:1px}
 .factor .tip{color:#5b7189;font-size:11px}
+/* 六维拆解 · 3列网格（资金/周期/形态 + 日线/题材/均线） */
+.f6-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.f6-cell{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.f6-cell .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.f6-cell .k{color:#7fd7ff;font-weight:600}
+.f6-cell .v{color:#ffb020}
+.f6-cell .bars{color:#2f4a66;letter-spacing:1px}
+.f6-cell .tip{color:#5b7189;font-size:11px;margin-top:3px}
 .cs-card{background:var(--card);border:1px solid var(--line);border-radius:8px;
   padding:10px 12px;margin-top:6px}
 .cs-card .hd{color:#7fd7ff;font-size:12px;margin-bottom:4px}
@@ -492,16 +500,15 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
         `<div class="m"><div class="l">截面相对位</div><div class="v">${(cur.cs_score||0).toFixed(2)}</div></div>`+
         `<div class="m"><div class="l">关注度</div><div class="v">${(cur.final||cur.score).toFixed(2)}</div></div>`+
       `</div>`);
-    // 六维因子
-    let html='';
-    for(const k of ['capital','daily','cycle','theme','pattern','ma']){
-      const v=+(fac[k]||0); const tip=cur.fac_notes&&cur.fac_notes[k]||'-';
-      const bar=Math.round(v/5*10);
-      html+=`<div class="factor"><span class="k">${cn[k]}</span> `+
-        `<span class="v">${v.toFixed(1)}/5</span> `+
-        `<span class="bars">${'█'.repeat(bar)}${'░'.repeat(10-bar)}</span>`+
-        `<div class="tip">${tip}</div></div>`;
-    }
+    // 六维拆解 · 3列网格（资金/周期/形态 + 日线/题材/均线）
+    const order=[['capital','cycle','pattern'],['daily','theme','ma']];
+    const cell=(k)=>{const v=+(fac[k]||0); const tip=cur.fac_notes&&cur.fac_notes[k]||'-';
+      const bar=Math.max(0,Math.min(10,Math.round(v/5*10)));
+      return `<div class="f6-cell"><div class="row">`+
+        `<span class="k">${cn[k]}</span> <span class="v">${v.toFixed(1)}/5</span> `+
+        `<span class="bars">${'█'.repeat(bar)}${'░'.repeat(10-bar)}</span></div>`+
+        `<div class="tip">${tip}</div></div>`;};
+    let html=order.map(row=>`<div class="f6-grid">${row.map(cell).join('')}</div>`).join('');
     // 截面因子
     const csMap={low_vol:'低波动',low_rsi:'超买约束',near_ma60:'回踩深度',trend_ok:'长趋势',shrink:'缩量度',mid_mom:'中期动量'};
     let csH=`<div class="cs-card"><div class="hd">截面因子（同池百分位 · 实测IC +0.0495）</div>`;
