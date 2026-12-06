@@ -194,25 +194,17 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
     <div id="curTarget" class="cur">加载中…</div>
     <div id="factorBox"></div>
 
-    <h4 class="sec" style="margin-top:16px">全市场实时行情 <span class="status-msg" id="quoteStatus"></span></h4>
+    <h4 class="sec" style="margin-top:16px">观察记录 · <span id="recCount">50</span> 条</h4>
 
     <div class="toolbar">
-      <input type="text" id="searchBox" placeholder="代码 / 名称 搜索…">
+      <input type="text" id="searchBox" placeholder="代码 / 名称 / 依据 搜索…">
       <select id="chgFilter">
-        <option value="">全部涨跌</option>
+        <option value="">全部类型</option>
         <option value="up">上涨</option>
         <option value="dn">下跌</option>
-        <option value="flat">平盘</option>
       </select>
-      <select id="limFilter">
-        <option value="">全部</option>
-        <option value="up">涨停</option>
-        <option value="dn">跌停</option>
-      </select>
-      <button id="sortChg">按涨跌幅排序</button>
-      <button id="refreshBtn">刷新行情</button>
-      <button id="autoBtn">自动刷新: 开</button>
-      <span class="count" id="rowCount">0 / 0</span>
+      <button id="sortChg">按关注度排序</button>
+      <span class="count" id="rowCount">0 / 50</span>
     </div>
 
     <div class="tbl-scroll">
@@ -221,21 +213,20 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
           <tr>
             <th data-k="code">代码</th>
             <th data-k="name">名称</th>
-            <th data-k="price">现价</th>
-            <th data-k="chg">涨跌额</th>
-            <th data-k="chgp" class="num">涨跌幅%</th>
-            <th data-k="vol" class="num">成交量(手)</th>
-            <th data-k="amount" class="num">成交额(万)</th>
+            <th data-k="price">价格</th>
+            <th data-k="chgp" class="num">涨幅%</th>
             <th data-k="turnover" class="num">换手%</th>
-            <th data-k="pe" class="num">市盈率</th>
-            <th data-k="pb" class="num">市净率</th>
-            <th data-k="amp" class="num">振幅%</th>
-            <th data-k="high" class="num">最高</th>
-            <th data-k="low" class="num">最低</th>
-            <th data-k="time">更新时间</th>
+            <th data-k="strategy">类型</th>
+            <th data-k="shape">形态</th>
+            <th data-k="score" class="num">形态强度</th>
+            <th data-k="cs_score" class="num">截面位</th>
+            <th data-k="final" class="num">关注度</th>
+            <th data-k="pred_vol" class="num">预期振幅%</th>
+            <th data-k="fin_score" class="num">财务分</th>
+            <th data-k="reason">观察依据</th>
           </tr>
         </thead>
-        <tbody id="quoteBody"><tr><td colspan="14" class="status-msg">正在加载全市场行情…</td></tr></tbody>
+        <tbody id="quoteBody"><tr><td colspan="13" class="status-msg">加载观察记录…</td></tr></tbody>
       </table>
     </div>
 
@@ -265,21 +256,19 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
 <div class="log" id="logBox">加载中…</div>
 
 <div class="foot">
-  <span class="live"></span>实时行情由浏览器直连腾讯行情接口(qt.gtimg.cn)拉取 · 每 <span id="autoSec">20</span> 秒自动刷新<br>
+  <span class="live"></span>观察记录 · 服务端扫描结果 · 不实时拉取行情<br>
   信号观察台 · 仅供信息参考 · 不构成任何投资建议
 </div>
 
 </div>
 
-<script src="universe.js"></script>
 <script src="snapshot.js"></script>
 <script>
 /* ============================================================
-   实时行情看板 · 纯前端 JS 直连腾讯行情接口
+   随缘 · 信号观察台 · 观察记录渲染
    ============================================================ */
 (function(){
   'use strict';
-  const UNI = (window.UNIVERSE || []);
   const SNAP = (window.AW_SNAPSHOT || {});
   const S = SNAP.strategies || [];
   const stats = SNAP.stats || {};
@@ -376,110 +365,49 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
   function cls(v){ return v>0?'up':(v<0?'down':'flat'); }
   function sign(n){ return (n>0?'+':'')+n; }
 
-  /* ---------- 腾讯行情拉取 ---------- */
-  const BATCH = 100;
-  const QBASE='https://qt.gtimg.cn/q=';
-  function parseQuote(code, raw){
-    // 移除 v_xxx=" 和结尾 "
-    const body = raw.replace(/^v_[^=]+="?/,'').replace(/";?$/,'');
-    const f = body.split('~');
-    if(f.length<40) return null;
-    const name=f[1], price=+f[3]||0, yc=+f[4]||0, op=+f[5]||0,
-      high=+f[33]||0, low=+f[34]||0,
-      chg=+f[31]||0, chgp=+f[32]||0,
-      vol=+f[36]||0, amount=+f[37]||0,
-      turnover=+f[38]||0, pe=+f[39]||0,
-      amp=+f[43]||0, fCap=+f[44]||0, tCap=+f[45]||0, pb=+f[46]||0,
-      upLim=+f[47]||0, dnLim=+f[48]||0,
-      ts=f[30]||'';
-    let t='';
-    if(ts.length>=14){ t=ts.slice(0,4)+'-'+ts.slice(4,6)+'-'+ts.slice(6,8)+' '+ts.slice(8,10)+':'+ts.slice(10,12)+':'+ts.slice(12,14); }
-    return {code:code.slice(2), full:code, name, price, yc, op, high, low, chg, chgp,
-      vol, amount, turnover, pe, pb, amp, fCap, tCap, upLim, dnLim, ts, t};
-  }
-
-  async function fetchBatch(codes){
-    const url = QBASE + codes.join(',');
-    try{
-      const resp = await fetch(url);
-      // 腾讯接口返回 charset=GBK，必须用 GBK 解码，否则中文名称乱码
-      const buf = await resp.arrayBuffer();
-      const text = new TextDecoder('gbk').decode(buf);
-      const lines = text.split(';').filter(l=>l.trim());
-      for(const line of lines){
-        const m = line.match(/v_(sh|sz|bj\d{5,6})="/);
-        if(!m) continue;
-        const q = parseQuote(m[1], line);
-        if(q && q.name) R[q.full]=q;
-      }
-    }catch(e){ /* 忽略单个批次失败 */ }
-  }
-
-  async function loadAll(){
-    const n=UNI.length, batches=Math.ceil(n/BATCH);
-    let done=0;
-    el('quoteStatus', `正在加载 ${fmt(n)} 只… 0/${batches} 批`);
-    // 分批并发
-    const Q=[];
-    for(let i=0;i<batches;i++) Q.push(UNI.slice(i*BATCH,(i+1)*BATCH));
-    const CONC=8;
-    for(let i=0;i<Q.length;i+=CONC){
-      const chunk=Q.slice(i,i+CONC);
-      await Promise.all(chunk.map(codes=>fetchBatch(codes)));
-      done+=chunk.length;
-      el('quoteStatus', `已加载 ${fmt(Object.keys(R).length)} 只 (${done}/${batches} 批)`);
-    }
-    el('quoteStatus', `✅ ${fmt(Object.keys(R).length)} 只实时行情已加载`);
-    render();
-  }
-
-  /* ---------- 渲染行情表 ---------- */
+  /* ---------- 观察记录渲染（来自 SNAP.rows，50条） ---------- */
+  const RECS = (SNAP.rows || []);
   function render(){
-    let list=Object.values(R);
+    let list=RECS.slice();
     if(search){ const s=search.trim().toLowerCase(); list=list.filter(q=>
-      q.code.includes(s)||q.name.toLowerCase().includes(s)); }
-    if(chgF==='up') list=list.filter(q=>q.chgp>0);
-    if(chgF==='dn') list=list.filter(q=>q.chgp<0);
-    if(chgF==='flat') list=list.filter(q=>q.chgp===0);
-    if(limF==='up') list=list.filter(q=>q.chgp>=9.8);
-    if(limF==='dn') list=list.filter(q=>q.chgp<=-9.8);
-    list.sort((a,b)=>(b.chgp-a.chgp));
-    el('rowCount', `${fmt(list.length)} / ${fmt(Object.keys(R).length)}`);
+      String(q.code).includes(s)||String(q.name).toLowerCase().includes(s)||
+      String(q.reason||'').toLowerCase().includes(s)); }
+    if(chgF==='up') list=list.filter(q=>q.change_pct>0);
+    if(chgF==='dn') list=list.filter(q=>q.change_pct<0);
+    list.sort((a,b)=>(b.final||b.score||0)-(a.final||a.score||0));
+    el('rowCount', `${list.length} / ${RECS.length}`);
     const tb=document.getElementById('quoteBody');
-    if(!list.length){tb.innerHTML='<tr><td colspan="14" class="status-msg">无匹配标的</td></tr>';return;}
+    if(!list.length){tb.innerHTML='<tr><td colspan="13" class="status-msg">无匹配记录</td></tr>';return;}
     tb.innerHTML=list.map(q=>{
-      const isUp=q.chgp>0, isDn=q.chgp<0, lim=q.chgp>=9.8?'limit-up':(q.chgp<=-9.8?'limit-dn':'');
+      const isUp=q.change_pct>0, isDn=q.change_pct<0;
+      const fin=(q.fin_score!=null)?q.fin_score.toFixed(2):'—';
+      const pv=(q.pred_vol!=null)?q.pred_vol.toFixed(2):'—';
       return `<tr>`+
         `<td class="code">${q.code}</td>`+
         `<td class="name">${q.name}</td>`+
         `<td class="num">${q.price.toFixed(2)}</td>`+
-        `<td class="num ${isUp?'up':(isDn?'down':'flat')}">${sign(q.chg.toFixed(2))}</td>`+
-        `<td class="num ${lim||(isUp?'up':(isDn?'down':'flat'))}">${sign(q.chgp.toFixed(2))}%</td>`+
-        `<td class="num">${fmt(q.vol)}</td>`+
-        `<td class="num">${fmt(q.amount)}</td>`+
-        `<td class="num">${q.turnover?q.turnover.toFixed(2):'—'}</td>`+
-        `<td class="num">${q.pe?q.pe.toFixed(1):'—'}</td>`+
-        `<td class="num">${q.pb?q.pb.toFixed(2):'—'}</td>`+
-        `<td class="num">${q.amp?q.amp.toFixed(2):'—'}</td>`+
-        `<td class="num">${q.high?q.high.toFixed(2):'—'}</td>`+
-        `<td class="num">${q.low?q.low.toFixed(2):'—'}</td>`+
-        `<td class="num">${q.t}</td></tr>`;
+        `<td class="num ${isUp?'up':(isDn?'down':'flat')}">${sign(q.change_pct.toFixed(2))}%</td>`+
+        `<td class="num">${q.turnover.toFixed(2)}</td>`+
+        `<td>${q.strategy}</td>`+
+        `<td>${q.shape||'—'}</td>`+
+        `<td class="num">${q.score.toFixed(2)}</td>`+
+        `<td class="num">${(q.cs_score||0).toFixed(2)}</td>`+
+        `<td class="num" style="color:#ffb020;font-weight:700">${(q.final||q.score).toFixed(2)}</td>`+
+        `<td class="num">${pv}</td>`+
+        `<td class="num">${fin}</td>`+
+        `<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${q.reason||'—'}</td></tr>`;
     }).join('');
   }
 
   /* ---------- 事件绑定 ---------- */
   document.getElementById('searchBox').addEventListener('input',e=>{search=e.target.value;render();});
   document.getElementById('chgFilter').addEventListener('change',e=>{chgF=e.target.value;render();});
-  document.getElementById('limFilter').addEventListener('change',e=>{limF=e.target.value;render();});
   document.getElementById('sortChg').addEventListener('click',render);
-  document.getElementById('refreshBtn').addEventListener('click',()=>loadAll());
-  const autoBtn=document.getElementById('autoBtn');
-  autoBtn.addEventListener('click',()=>{
-    autoOn=!autoOn;
-    autoBtn.textContent='自动刷新: '+(autoOn?'开':'关');
-  });
 
-  setInterval(()=>{ if(autoOn && Object.keys(R).length) loadAll(); }, 20000);
+  // 更新条数显示
+  el('recCount', RECS.length);
+  el('rowCount', `${RECS.length} / ${RECS.length}`);
+
 
   /* ---------- 启动 ---------- */
   metrics(); funnel(); strategyCards(); warReport(); logs(); ltTable();
@@ -522,8 +450,8 @@ hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
     el('factorBox','');
   }
 
-  // 开始拉取实时行情
-  loadAll();
+  // 渲染观察记录
+  render();
 })();
 </script>
 </body>
