@@ -1,6 +1,6 @@
 """AI 盯盘 · WEB 工作台
 
-复刻「随缘 · AI盯盘工作台」版式：
+复刻「大牛 · AI盯盘工作台」版式：
   顶部状态条（刷新间隔 / 停止 / 处理量统计）
   左栏：六类观察卡片（编号 / 名称 / 标签 / 规则 / 符合数）
   中栏上：漏斗流水线 + 阶段统计
@@ -25,7 +25,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LATEST = os.path.join(BASE, "results", "latest.json")
 
 st.set_page_config(
-    page_title="随缘 · 信号观察台",
+    page_title="大牛 · 信号观察台",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -195,7 +195,7 @@ with left:
     st.markdown(
         f"""<div class="aw-head">
         <div>
-          <div class="aw-title">随缘 · 信号观察台 <span class="aw-badge">观察</span></div>
+          <div class="aw-title">大牛 · 信号观察台 <span class="aw-badge">观察</span></div>
           <div class="aw-sub">实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议</div>
         </div>
         </div>""",
