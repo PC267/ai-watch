@@ -209,6 +209,6 @@ notify:
 
 # ---------- 展示 ----------
 web:
-  title: "随缘 · AI盯盘工作台"
+  title: "大牛 · AI盯盘工作台"
   refresh_sec: 3
   page_size: 200
