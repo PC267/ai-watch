@@ -63,6 +63,7 @@ FEISHU_APP_SECRET = _env("FEISHU_APP_SECRET")
 FEISHU_OPEN_ID = _env("FEISHU_OPEN_ID")
 FEISHU_CHAT_ID = _env("FEISHU_CHAT_ID")
 WECHAT_TARGET = _env("WECHAT_TARGET")
+WECHAT_ACCOUNT = _env("WECHAT_ACCOUNT")
 FEISHU_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
 FEISHU_MSG_URL = "https://open.feishu.cn/open-apis/im/v1/messages"
 
@@ -252,13 +253,13 @@ def push_wechat_openclaw(rows: list[dict], target: str,
     try:
         import subprocess
 
-        r = subprocess.run(
-            ["openclaw", "message", "send",
-             "--channel", "openclaw-weixin",
-             "--target", target,
-             "--message", text, "--json"],
-            capture_output=True, text=True, timeout=45,
-        )
+        cmd = ["openclaw", "message", "send",
+               "--channel", "openclaw-weixin"]
+        # 多 account 时必须显式指定，否则报 invalid arguments
+        if WECHAT_ACCOUNT:
+            cmd += ["--account", WECHAT_ACCOUNT]
+        cmd += ["--target", target, "--message", text, "--json"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
         if r.returncode == 0:
             return True
         log(f"微信(openclaw)发送失败 rc={r.returncode}: "
