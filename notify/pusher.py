@@ -132,19 +132,30 @@ def _feishu_token() -> str | None:
 
 
 def push_feishu_api(rows: list[dict], open_id: str | None = None,
-                    title: str = "AI盯盘信号", log=print) -> bool:
-    """用飞书自建应用凭据发单聊消息（内容富文本带三个评分）。
+                    title: str = "AI盯盘信号", log=print,
+                    chat_id: str | None = None) -> bool:
+    """用飞书自建应用凭据发消息（内容富文本带三个评分）。
 
+    支持两种接收者（优先 chat_id 群聊）：
+      - chat_id（oc_ 开头）→ receive_id_type=chat_id，发到群
+      - open_id（ou_ 开头）→ receive_id_type=open_id，发单聊
     一次调用只发一条汇总消息（把所有达标标的拼进一条），避免刷屏。
-    返回是否发送成功。
     """
     if not rows:
         return False
-    open_id = open_id or FEISHU_OPEN_ID
     token = _feishu_token()
     if not token:
         log("飞书 API：获取 token 失败")
         return False
+
+    # 决定接收者与类型
+    if chat_id:
+        receive_id, id_type = chat_id, "chat_id"
+    elif open_id:
+        receive_id, id_type = open_id, ("chat_id" if open_id.startswith("oc_") else "open_id")
+    else:
+        receive_id = FEISHU_OPEN_ID
+        id_type = "chat_id" if str(receive_id).startswith("oc_") else "open_id"
 
     lines = [f"📊 **{title}**  {time.strftime('%Y-%m-%d %H:%M')}",
              f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条："]
@@ -162,13 +173,13 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
     text = "\n".join(lines)
 
     payload = {
-        "receive_id": open_id,
+        "receive_id": receive_id,
         "msg_type": "text",
         "content": json.dumps({"text": text}, ensure_ascii=False),
     }
     try:
         resp = requests.post(
-            f"{FEISHU_MSG_URL}?receive_id_type=open_id",
+            f"{FEISHU_MSG_URL}?receive_id_type={id_type}",
             json=payload,
             headers={"Authorization": f"Bearer {token}"},
             timeout=10,
@@ -176,7 +187,7 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         j = resp.json()
         if j.get("code") == 0:
             return True
-        log(f"飞书 API 发送失败: code={j.get('code')} msg={j.get('msg')}")
+        log(f"飞书 API 发送失败({id_type}): code={j.get('code')} msg={j.get('msg')}")
         return False
     except Exception as e:
         log(f"飞书 API 异常: {type(e).__name__}: {e}")
@@ -311,7 +322,9 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
 
     ok_f = ok_w = False
     if other_rows:
-        ok_f = push_feishu_api(other_rows, open_id=open_id,
+        # 优先发到飞书群聊（chat_id），未配置则回退单聊（open_id）
+        chat_id = n.get("feishu_chat_id", "") or ""
+        ok_f = push_feishu_api(other_rows, open_id=open_id, chat_id=chat_id,
                                title="AI盯盘信号 · 形态", log=log)
         if n.get("feishu_webhook"):
             ok_fw = push_feishu(n.get("feishu_webhook", ""), other_rows)
