@@ -183,10 +183,32 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         return False
 
 
-def push_wechat(webhook: str, rows: list[dict]) -> bool:
+def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
+    """企业微信机器人 text 消息（纯文本，不支持 markdown）"""
+    lines = [f"{title}  {time.strftime('%Y-%m-%d %H:%M')}",
+             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条"]
+    for r in rows:
+        chg = r.get("change_pct", 0)
+        sign = "+" if chg >= 0 else ""
+        reason = r.get("reason", "") or ""
+        lines.append(
+            f"{r.get('code','')} {r.get('name','')} {sign}{chg:.2f}% "
+            f"{r.get('strategy','')}"
+        )
+        lines.append(
+            f"  关注{r.get('final', r.get('score',0)):.2f} "
+            f"形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f}"
+        )
+        if reason:
+            lines.append(f"  {reason}")
+    return "\n".join(lines)
+
+
+def push_wechat(webhook: str, rows: list[dict],
+                title: str = "AI盯盘信号") -> bool:
     if not webhook or not rows:
         return False
-    payload = {"msgtype": "text", "text": {"content": _fmt_text(rows)}}
+    payload = {"msgtype": "text", "text": {"content": _fmt_wechat_text(rows, title)}}
     try:
         resp = requests.post(webhook, json=payload, timeout=6)
         return resp.status_code == 200
@@ -249,17 +271,30 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
         return (prio, -float(r.get("final", r.get("score", 0))))
 
     picked.sort(key=_sort_key)
-    picked = filter_dedup(picked, dedup_min)
     if not picked:
         return {"sent": 0, "feishu": False, "wechat": False}
 
-    n_cs = sum(1 for r in picked if _is_cs(r))
-    ok_f = push_feishu_api(picked, open_id=open_id, log=log)
-    if n.get("feishu_webhook"):
-        ok_fw = push_feishu(n.get("feishu_webhook", ""), picked)
-        ok_f = ok_f or ok_fw
-    ok_w = push_wechat(n.get("wechat_webhook", ""), picked)
+    # ---- 分流：截面優選(0/1/0) → 微信；其他(形态命中) → 飞书 ----
+    # 去重放在分流之后：某组渠道未配置时，不会白吃掉该组的去重时间戳
+    cs_rows = filter_dedup([r for r in picked if _is_cs(r)], dedup_min)
+    other_rows = filter_dedup([r for r in picked if not _is_cs(r)], dedup_min)
+
+    ok_f = ok_w = False
+    if other_rows:
+        ok_f = push_feishu_api(other_rows, open_id=open_id,
+                               title="AI盯盘信号 · 形态", log=log)
+        if n.get("feishu_webhook"):
+            ok_fw = push_feishu(n.get("feishu_webhook", ""), other_rows)
+            ok_f = ok_f or ok_fw
+    if cs_rows:
+        wh = n.get("wechat_webhook", "") or ""
+        if wh:
+            ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
+        else:
+            log(f"截面優選 {len(cs_rows)} 条未能推送：wechat_webhook 未配置")
+
     if ok_f or ok_w:
-        log(f"推送 {len(picked)} 条（0/1/0={n_cs} 形态={len(picked)-n_cs}）"
+        log(f"推送 {len(other_rows) + len(cs_rows)} 条"
+            f"（截面優選→微信 {len(cs_rows)} / 形态→飞书 {len(other_rows)}）"
             f" (飞书={ok_f} 微信={ok_w})")
-    return {"sent": len(picked), "feishu": ok_f, "wechat": ok_w}
+    return {"sent": len(cs_rows) + len(other_rows), "feishu": ok_f, "wechat": ok_w}
