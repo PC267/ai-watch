@@ -258,7 +258,9 @@ def push_wechat_openclaw(rows: list[dict], target: str,
         # 多 account 时必须显式指定，否则报 invalid arguments
         if WECHAT_ACCOUNT:
             cmd += ["--account", WECHAT_ACCOUNT]
-        cmd += ["--target", target, "--message", text, "--json"]
+        # 注意：不要加 --json。OpenClaw 的 --json 输出模式会导致
+        # 微信插件报 sendMessage ret=-3 invalid arguments（纯文本模式正常）。
+        cmd += ["--target", target, "--message", text]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
         if r.returncode == 0:
             return True
@@ -368,6 +370,13 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
                 ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
             else:
                 log(f"截面優選 {len(cs_rows)} 条未能推送：WECHAT_TARGET / wechat_webhook 均未配置")
+
+        # 微信失败（个人号 bot 回复窗口过期等）→ 降级推飞书，保证信息不丢
+        if not ok_w and n.get("wechat_fallback_feishu", True):
+            log(f"微信推送失败，截面優選 {len(cs_rows)} 条降级推飞书")
+            ok_fb = push_feishu_api(cs_rows, open_id=open_id, chat_id=chat_id_cfg,
+                                    title="AI盯盘信号 · 截面優選（微信降级）", log=log)
+            ok_f = ok_f or ok_fb
 
     if ok_f or ok_w:
         log(f"推送 {len(other_rows) + len(cs_rows)} 条"
