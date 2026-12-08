@@ -215,18 +215,14 @@ runtime:
   burst_delta: 3.0
 
 # ---------- 推送 ----------
+# 凭据与接收者（飞书 app_id/secret/chat_id/open_id、微信 WECHAT_TARGET）统一放项目根 .env
+# （不入库，已 .gitignore）。此处只保留推送策略门槛。
 notify:
-  feishu_webhook: ""              # 可选：自定义机器人 webhook（发群）
-  wechat_webhook: ""              # 可选：企业微信群机器人 webhook（兜底）
-  # 微信推送（主用）：OpenClaw 微信通道 target（扫码绑定后产生），
-  # 由 openclaw message send --channel openclaw-weixin 发送，需 Gateway 常驻
-  wechat_target: "o9cq80zU7znZ3Bh_2RN5C0w3YIjo@im.wechat"
-  # 飞书自建应用：app_id/secret 见 notify/feishu_secret.py（不入库）
-  # 形态命中组优先发飞书群聊（chat_id，oc_ 开头），未配置则回退单聊 open_id
-  feishu_chat_id: "oc_7dcb57bd0daca39aafb00579376de433"
-  feishu_open_id: "ou_39e400ab2fe8a48d3f62e09814e3f9c9"
+  # 可选兜底 webhook（留空则不用）
+  feishu_webhook: ""
+  wechat_webhook: ""
   # 推送门槛（三者都满足才推）：
-  #   min_push_score : 关注度(final) ≥ 该值
+  #   min_push_score : 关注度(final) >= 该值
   #   min_shape_score: 形态强度(score) > 该值
   #   min_cs_score   : 截面相对位(cs_score) > 该值
   min_push_score: 3.0

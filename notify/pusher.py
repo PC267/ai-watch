@@ -18,26 +18,51 @@ import requests
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEDUP_PATH = os.path.join(BASE, "results", "push_dedup.json")
 
-# ---- 飞书自建应用凭据（发单聊消息）----
-# 凭据不入库：优先读本地 notify/feishu_secret.py（已 .gitignore），
-# 其次读环境变量 FEISHU_APP_ID / FEISHU_APP_SECRET / FEISHU_OPEN_ID。
-def _load_feishu_creds() -> tuple[str, str, str]:
+# ---- 凭据加载：统一从项目根目录 .env 读取（不入库，已 .gitignore）----
+# 环境变量优先于 .env，便于 systemd/容器覆盖。
+_ENV_PATH = os.path.join(BASE, ".env")
+
+
+def _load_dotenv(path: str = _ENV_PATH) -> dict:
+    """轻量 .env 解析（不引入 python-dotenv 依赖）。
+
+    支持：KEY=VALUE、# 注释、空行、可选的引号包裹值。
+    """
+    out: dict[str, str] = {}
     try:
-        from notify.feishu_secret import (
-            FEISHU_APP_ID as _id,
-            FEISHU_APP_SECRET as _sec,
-            FEISHU_OPEN_ID as _oid,
-        )
-        return _id, _sec, _oid
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                    v = v[1:-1]
+                out[k] = v
+    except FileNotFoundError:
+        pass
     except Exception:
-        return (
-            os.environ.get("FEISHU_APP_ID", ""),
-            os.environ.get("FEISHU_APP_SECRET", ""),
-            os.environ.get("FEISHU_OPEN_ID", ""),
-        )
+        pass
+    return out
 
 
-FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OPEN_ID = _load_feishu_creds()
+_DOTENV = _load_dotenv()
+
+
+def _env(key: str, default: str = "") -> str:
+    """环境变量优先，其次 .env，最后默认值"""
+    v = os.environ.get(key)
+    if v is not None and v != "":
+        return v
+    return _DOTENV.get(key, default) or default
+
+
+FEISHU_APP_ID = _env("FEISHU_APP_ID")
+FEISHU_APP_SECRET = _env("FEISHU_APP_SECRET")
+FEISHU_OPEN_ID = _env("FEISHU_OPEN_ID")
+FEISHU_CHAT_ID = _env("FEISHU_CHAT_ID")
+WECHAT_TARGET = _env("WECHAT_TARGET")
 FEISHU_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
 FEISHU_MSG_URL = "https://open.feishu.cn/open-apis/im/v1/messages"
 
@@ -275,7 +300,10 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     min_shape = n.get("min_shape_score", 0)     # 形态强度 score >（仅形态命中组）
     min_cs = n.get("min_cs_score", 0)           # 截面相对位 cs_score >
     dedup_min = n.get("push_dedup_min", 30)
-    open_id = n.get("feishu_open_id", FEISHU_OPEN_ID)
+    # 推送目标优先取 .env（FEISHU_CHAT_ID / FEISHU_OPEN_ID / WECHAT_TARGET）
+    open_id = FEISHU_OPEN_ID or n.get("feishu_open_id", "")
+    chat_id_cfg = FEISHU_CHAT_ID or n.get("feishu_chat_id", "")
+    wechat_target_cfg = WECHAT_TARGET or n.get("wechat_target", "")
     # 震荡市对 0/1/0 组的额外截面门槛（降权）
     range_cs_boost = float(n.get("range_cs_boost", 0.5))
 
@@ -322,25 +350,23 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
 
     ok_f = ok_w = False
     if other_rows:
-        # 优先发到飞书群聊（chat_id），未配置则回退单聊（open_id）
-        chat_id = n.get("feishu_chat_id", "") or ""
-        ok_f = push_feishu_api(other_rows, open_id=open_id, chat_id=chat_id,
+        # 优先发到飞书群聊（chat_id，来自 .env FEISHU_CHAT_ID），未配置则回退单聊
+        ok_f = push_feishu_api(other_rows, open_id=open_id, chat_id=chat_id_cfg,
                                title="AI盯盘信号 · 形态", log=log)
         if n.get("feishu_webhook"):
             ok_fw = push_feishu(n.get("feishu_webhook", ""), other_rows)
             ok_f = ok_f or ok_fw
     if cs_rows:
-        # 优先走 OpenClaw 微信通道（扫码绑定的个人微信），回退企业微信 webhook
-        target = n.get("wechat_target", "") or ""
-        if target:
-            ok_w = push_wechat_openclaw(cs_rows, target,
+        # 优先走 OpenClaw 微信通道（.env WECHAT_TARGET），回退企业微信 webhook
+        if wechat_target_cfg:
+            ok_w = push_wechat_openclaw(cs_rows, wechat_target_cfg,
                                         title="AI盯盘信号 · 截面優選", log=log)
         else:
             wh = n.get("wechat_webhook", "") or ""
             if wh:
                 ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
             else:
-                log(f"截面優選 {len(cs_rows)} 条未能推送：wechat_target / wechat_webhook 均未配置")
+                log(f"截面優選 {len(cs_rows)} 条未能推送：WECHAT_TARGET / wechat_webhook 均未配置")
 
     if ok_f or ok_w:
         log(f"推送 {len(other_rows) + len(cs_rows)} 条"
