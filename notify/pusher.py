@@ -184,7 +184,7 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
 
 
 def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
-    """企业微信机器人 text 消息（纯文本，不支持 markdown）"""
+    """微信纯文本消息（不支持 markdown）"""
     lines = [f"{title}  {time.strftime('%Y-%m-%d %H:%M')}",
              f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条"]
     for r in rows:
@@ -204,8 +204,38 @@ def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
     return "\n".join(lines)
 
 
+def push_wechat_openclaw(rows: list[dict], target: str,
+                         title: str = "AI盯盘信号", log=print) -> bool:
+    """通过 OpenClaw CLI 发送到微信（openclaw-weixin 通道，需 Gateway 常驻）。
+
+    target 形如 o9cq80zU7znZ3Bh_2RN5C0w3YIjo@im.wechat，由扫码绑定后产生。
+    """
+    if not rows or not target:
+        return False
+    text = _fmt_wechat_text(rows, title)
+    try:
+        import subprocess
+
+        r = subprocess.run(
+            ["openclaw", "message", "send",
+             "--channel", "openclaw-weixin",
+             "--target", target,
+             "--message", text, "--json"],
+            capture_output=True, text=True, timeout=45,
+        )
+        if r.returncode == 0:
+            return True
+        log(f"微信(openclaw)发送失败 rc={r.returncode}: "
+            f"{(r.stderr or r.stdout or '').strip()[:200]}")
+        return False
+    except Exception as e:
+        log(f"微信(openclaw)异常: {type(e).__name__}: {e}")
+        return False
+
+
 def push_wechat(webhook: str, rows: list[dict],
                 title: str = "AI盯盘信号") -> bool:
+    """企业微信群机器人 webhook（兜底方案）"""
     if not webhook or not rows:
         return False
     payload = {"msgtype": "text", "text": {"content": _fmt_wechat_text(rows, title)}}
@@ -287,11 +317,17 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
             ok_fw = push_feishu(n.get("feishu_webhook", ""), other_rows)
             ok_f = ok_f or ok_fw
     if cs_rows:
-        wh = n.get("wechat_webhook", "") or ""
-        if wh:
-            ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
+        # 优先走 OpenClaw 微信通道（扫码绑定的个人微信），回退企业微信 webhook
+        target = n.get("wechat_target", "") or ""
+        if target:
+            ok_w = push_wechat_openclaw(cs_rows, target,
+                                        title="AI盯盘信号 · 截面優選", log=log)
         else:
-            log(f"截面優選 {len(cs_rows)} 条未能推送：wechat_webhook 未配置")
+            wh = n.get("wechat_webhook", "") or ""
+            if wh:
+                ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
+            else:
+                log(f"截面優選 {len(cs_rows)} 条未能推送：wechat_target / wechat_webhook 均未配置")
 
     if ok_f or ok_w:
         log(f"推送 {len(other_rows) + len(cs_rows)} 条"

@@ -217,8 +217,11 @@ runtime:
 # ---------- 推送 ----------
 notify:
   feishu_webhook: ""              # 可选：自定义机器人 webhook（发群）
-  wechat_webhook: ""              # 可选：企业微信机器人 webhook
-  # 飞书自建应用（主用，单聊推送）：app_id/secret 硬编码于 notify/pusher.py
+  wechat_webhook: ""              # 可选：企业微信群机器人 webhook（兜底）
+  # 微信推送（主用）：OpenClaw 微信通道 target（扫码绑定后产生），
+  # 由 openclaw message send --channel openclaw-weixin 发送，需 Gateway 常驻
+  wechat_target: "o9cq80zU7znZ3Bh_2RN5C0w3YIjo@im.wechat"
+  # 飞书自建应用（单聊推送）：app_id/secret 见 notify/feishu_secret.py（不入库）
   feishu_open_id: "ou_39e400ab2fe8a48d3f62e09814e3f9c9"
   # 推送门槛（三者都满足才推）：
   #   min_push_score : 关注度(final) ≥ 该值
