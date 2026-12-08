@@ -134,17 +134,25 @@ def cache_get_hist(code: str, ttl: int, cfg: dict | None = None) -> pd.DataFrame
 
 
 def cache_get_hist_batch(codes: list[str], cfg: dict | None = None) -> dict[str, pd.DataFrame]:
-    """一次 SQL 批量读多只股票的日线缓存（盘中读缓存主力路径）"""
+    """批量读多只股票的日线缓存。
+
+    性能说明（实测，287MB 缓存库）：
+      - `WHERE code IN (...) ORDER BY code, date`：全表扫描 + 全量排序，
+        数百只就卡数十秒 —— 禁用。
+      - 逐 code 走索引：1421 只约 21s（Python 循环 1421 次 execute 开销）。
+      - `WHERE code IN (...) ` 不带 ORDER：约 15s，且主键 (code,date) 天然有序，
+        配合 Python 侧分组即可 —— 当前方案。
+    """
     out: dict[str, pd.DataFrame] = {}
     if not codes:
         return out
+    keys = [str(c).zfill(6) for c in codes]
     try:
         conn = _get_conn(cfg)
-        keys = [str(c).zfill(6) for c in codes]
         ph = ",".join("?" * len(keys))
         cur = conn.execute(
-            f"SELECT code, date, open, high, low, close, volume, amount, updated "
-            f"FROM kline WHERE code IN ({ph}) ORDER BY code, date",
+            f"SELECT code, date, open, high, low, close, volume, amount "
+            f"FROM kline WHERE code IN ({ph})",
             keys,
         )
         rows = cur.fetchall()
@@ -153,11 +161,12 @@ def cache_get_hist_batch(codes: list[str], cfg: dict | None = None) -> dict[str,
             return out
         df = pd.DataFrame(
             rows,
-            columns=["code", "date", "open", "high", "low", "close", "volume", "amount", "updated"],
+            columns=["code", "date", "open", "high", "low", "close", "volume", "amount"],
         )
         df["date"] = pd.to_datetime(df["date"])
+        # 主键 (code,date) 天然按 code 相邻、date 升序返回 → 直接分组，无需再排序
         for code, g in df.groupby("code", sort=False):
-            out[str(code)] = g.drop(columns=["code", "updated"]).reset_index(drop=True)
+            out[str(code)] = g.drop(columns=["code"]).reset_index(drop=True)
     except Exception as e:
         if os.environ.get("AW_DEBUG"):
             print(f"[cache_get_hist_batch] {type(e).__name__}: {e}")
@@ -577,34 +586,6 @@ def _fetch_hist_net(code: str, days: int = 120, cfg: dict | None = None) -> pd.D
     if cached is not None and len(cached) >= 30:
         return cached
 
-    def _try_em() -> pd.DataFrame:
-        global _EM_BANNED_UNTIL
-        with _EM_LOCK:
-            if time.time() < _EM_BANNED_UNTIL:
-                return pd.DataFrame()
-        try:
-            import akshare as ak
-
-            end = datetime.now().strftime("%Y%m%d")
-            start = (datetime.now() - timedelta(days=days * 2 + 60)).strftime("%Y%m%d")
-            df = ak.stock_zh_a_hist(
-                symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq"
-            )
-            if df is None or df.empty:
-                return pd.DataFrame()
-            df = df.rename(
-                columns={
-                    "日期": "date", "开盘": "open", "最高": "high",
-                    "最低": "low", "收盘": "close", "成交量": "volume", "成交额": "amount",
-                }
-            )
-            return df[["date", "open", "high", "low", "close", "volume", "amount"]]
-        except Exception as e:
-            if "限流" in str(e) or "RateLimit" in type(e).__name__:
-                with _EM_LOCK:
-                    _EM_BANNED_UNTIL = time.time() + (cfg or {}).get("data", {}).get("em_cooldown", 1800)
-            return pd.DataFrame()
-
     def _try_tx() -> pd.DataFrame:
         """腾讯 kline 接口：极低延迟（单股 ~50ms），日线首选"""
         try:
@@ -641,11 +622,15 @@ def _fetch_hist_net(code: str, days: int = 120, cfg: dict | None = None) -> pd.D
         except Exception:
             return pd.DataFrame()
 
-    # 顺序：本地 vipdoc（最深）-> 腾讯（快）-> 东财（复权准确，限流冷却）
-    for fn in (lambda: _try_vipdoc(code), _try_tx, _try_em):
+    # 顺序：本地 vipdoc（最深）-> 腾讯（快）。东财已弃用：akshare 并发限流严重。
+    for fn in (lambda: _try_vipdoc(code), _try_tx):
         df = fn()
         if df is not None and not df.empty:
             df = df.sort_values("date").reset_index(drop=True)
+            # 只保留近 260 根（足够 MA120 + 爬升）；vipdoc 会返回全量 11 年（2000+ 根），
+            # 全量写缓存会拖慢并发拉取与后续读取。腾讯本身只返回 180 根，不受影响。
+            if len(df) > 260:
+                df = df.tail(260).reset_index(drop=True)
             cache_put_hist(code, df, cfg)
             return df
 

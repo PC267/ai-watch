@@ -8,7 +8,8 @@ data:
   # 本地通达信 vipdoc 目录（日线 + 5分钟线），优先于网络源
   vipdoc_dir: "/vol1/1000/docker/TDX-Data/vipdoc"
   vipdoc_first: true
-  # 行情源优先级（自动降级）：tencent -> sina -> eastmoney
+  # 实时行情源优先级（自动降级）：tencent -> sina -> eastmoney
+  # 历史日线源固定为：本地 vipdoc -> 腾讯 kline（东财 akshare 并发限流严重，已弃用）
   sources: ["tencent", "sina", "eastmoney"]
   # 单批请求股票数
   batch_size: 60
@@ -20,8 +21,9 @@ data:
   retries: 2
   # 全市场股票池缓存（秒）
   universe_ttl: 600
-  # 历史日线缓存（秒）
-  hist_ttl: 3600
+  # 历史日线缓存（秒）。盘中缓存长期有效（含当日即直接用，由实时价补齐最后一根），
+  # 不反复重拉网络；仅当缓存缺当日且超过该时长才补拉。
+  hist_ttl: 86400
   # SQLite 缓存库
   db_path: "results/cache.db"
   # 东财限流冷却（秒），触发后跳过该源
@@ -43,12 +45,24 @@ funnel:
 
 # ---------- 六策略（每个策略独立门槛） ----------
 strategies:
+  # ---- 0. 截面优选（无形态命中时的兜顶层，回测证实为正向 alpha）----
+  # 回测（300只×800日，19.6万条）：1日胜率 50.2% / 5日胜率 51.5% / 5日超额 +0.54%
+  # t=11.34 显著；熊市最强(51.0%)、震荡市最弱(46.1%)
+  - id: cross_sec
+    name: "截面優選"
+    tag: "量化"
+    order: 0
+    desc: "無形態共振 · 純截面因子排序"
+    rule: "六策略未命中，但截面分(低波/低RSI/縮量/回踩)達當日前20%分位 → 觀察"
+    enabled: true
+    params: {}
+
   - id: n_reversal
-    name: "N字反转"
+    name: "N字反轉"
     tag: "特色"
     order: 1
-    desc: "上涨、回调、再起"
-    rule: "MA60向上、回踩7%-20日线、回踩20日线、量缩5日均量、信号 16 条"
+    desc: "上漲、回調、再起"
+    rule: "MA60向上、回踩7%-20日線、回踩20日線、量縮5日均量、信號 16 條"
     enabled: false
     params:
       trend_ma: 60          # 长趋势均线
@@ -58,11 +72,11 @@ strategies:
       vol_shrink: 0.85      # 回调日量 / 5日均量 上限
 
   - id: double_peak
-    name: "倍量过左峰"
+    name: "倍量過左峰"
     tag: "特色"
     order: 2
-    desc: "认准峰、看懂峰、过峰"
-    rule: "收盘价放倍量、左峰=10日内最高、量比≥2、突破后 10 日内不破、信号 1 条"
+    desc: "認準峰、看懂峰、過峰"
+    rule: "收盤價放倍量、左峰=10日內最高、量比≥2、突破後 10 日內不破、信號 1 條"
     enabled: false
     params:
       lookback: 10          # 左峰回看天数
@@ -70,11 +84,11 @@ strategies:
       break_pct: 0.5        # 突破左峰幅度(%)
 
   - id: ma_squeeze
-    name: "均线粘合"
+    name: "均線粘合"
     tag: "特色"
     order: 3
-    desc: "多线收拢、等价发散"
-    rule: "四线极差≤5%、连涨 3 天、站上MA60、日内 ±5%、金叉 3 日内"
+    desc: "多線收攏、等價發散"
+    rule: "四線極差≤5%、連漲 3 天、站上MA60、日內 ±5%、金叉 3 日內"
     enabled: false
     params:
       ma_list: [5, 10, 20, 30]
@@ -84,11 +98,11 @@ strategies:
       cross_within: 3       # 金叉发生在 N 日内
 
   - id: box_break
-    name: "箱体突破"
+    name: "箱體突破"
     tag: "特色"
     order: 4
-    desc: "箱体振荡→放量出箱"
-    rule: "振幅25%内、放量出场、箱顶、信号 8 条"
+    desc: "箱體振盪→放量出箱"
+    rule: "振幅25%內、放量出場、箱頂、信號 8 條"
     enabled: false
     params:
       box_days: 20          # 箱体天数
@@ -98,11 +112,11 @@ strategies:
       break_pct: 0.3        # 突破箱顶幅度(%)
 
   - id: duck_head
-    name: "老鸭头"
+    name: "老鴨頭"
     tag: "特色"
     order: 5
-    desc: "鸭头、鸭鼻孔、鸭嘴"
-    rule: "拉升5%、回调3-15天、不破MA60、MA60上穿、四线同步向上、信号 2 条"
+    desc: "鴨頭、鴨鼻孔、鴨嘴"
+    rule: "拉升5%、回調3-15天、不破MA60、MA60上穿、四線同步向上、信號 2 條"
     enabled: true
     params:
       surge_pct: 6.0        # 鸭头阶段 MA20 最小抬升幅度(%)
@@ -111,11 +125,11 @@ strategies:
       max_pullback: 12.0    # 距近期高点最大回撤(%)
 
   - id: strong_trend
-    name: "强势趋势"
-    tag: "进阶"
+    name: "強勢趨勢"
+    tag: "進階"
     order: 6
-    desc: "多头排列、短期发散"
-    rule: "MA5>10>20>60、多线多头、MA60上穿 MA60 = 强势、信号 45 条"
+    desc: "多頭排列、短期發散"
+    rule: "MA5>10>20>60、多線多頭、MA60上穿 MA60 = 強勢、信號 45 條"
     enabled: false
     params:
       ma_list: [5, 10, 20, 60]
@@ -123,11 +137,11 @@ strategies:
 
 
   - id: oversold_reversal
-    name: "超跌反转"
+    name: "超跌反轉"
     tag: "量化"
     order: 7
-    desc: "跌深缩量、守位承接"
-    rule: "跌幅-8%~-1%、不破MA60的80%、量能≥0.8倍、RSI≤35、20日涨幅≤0"
+    desc: "跌深縮量、守位承接"
+    rule: "跌幅-8%~-1%、不破MA60的80%、量能≥0.8倍、RSI≤35、20日漲幅≤0"
     enabled: false
     source: "daily_stock_analysis"
     params:
@@ -140,11 +154,11 @@ strategies:
       max_3d_drop: -18.0
 
   - id: shrink_pullback
-    name: "缩量回踩"
+    name: "縮量回踩"
     tag: "量化"
     order: 8
-    desc: "多头排列、缩量洗盘"
-    rule: "MA5>MA10、价在MA20上、20日量比≤1.5、回踩-2%~8%、ATR≤6.5%"
+    desc: "多頭排列、縮量洗盤"
+    rule: "MA5>MA10、價在MA20上、20日量比≤1.5、回踩-2%~8%、ATR≤6.5%"
     enabled: true
     source: "daily_stock_analysis"
     params:
@@ -202,10 +216,21 @@ runtime:
 
 # ---------- 推送 ----------
 notify:
-  feishu_webhook: ""
-  wechat_webhook: ""
-  min_push_score: 3.0         # 只推综合分 ≥ 该值的信号
-  push_dedup_min: 30          # 同一标的 N 分钟内不重复推送
+  feishu_webhook: ""              # 可选：自定义机器人 webhook（发群）
+  wechat_webhook: ""              # 可选：企业微信机器人 webhook
+  # 飞书自建应用（主用，单聊推送）：app_id/secret 硬编码于 notify/pusher.py
+  feishu_open_id: "ou_39e400ab2fe8a48d3f62e09814e3f9c9"
+  # 推送门槛（三者都满足才推）：
+  #   min_push_score : 关注度(final) ≥ 该值
+  #   min_shape_score: 形态强度(score) > 该值
+  #   min_cs_score   : 截面相对位(cs_score) > 该值
+  min_push_score: 3.0
+  min_shape_score: 2.2
+  min_cs_score: 3.0
+  # 震荡市(range)对「0/1/0 截面优选」组的降权：
+  # 该组震荡市 1日胜率仅 46.1%/均收益 -0.23%，故提高截面门槛并排序后置
+  range_cs_boost: 0.5
+  push_dedup_min: 30              # 同一标的 N 分钟内不重复推送
 
 # ---------- 展示 ----------
 web:

@@ -1,17 +1,49 @@
 """AI 盯盘 · 推送层
 
-支持飞书 / 企业微信机器人，含去重与分级推送（只推高分信号）。
+支持两种飞书推送方式 + 企业微信机器人：
+  1. 飞书自定义机器人 webhook（发到群里）
+  2. 飞书自建应用 API（tenant_access_token → 发单聊给 open_id，本项目主用）
+
+含去重与分级推送（只推高分信号）。
 """
 from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 
 import requests
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEDUP_PATH = os.path.join(BASE, "results", "push_dedup.json")
+
+# ---- 飞书自建应用凭据（发单聊消息）----
+# 凭据不入库：优先读本地 notify/feishu_secret.py（已 .gitignore），
+# 其次读环境变量 FEISHU_APP_ID / FEISHU_APP_SECRET / FEISHU_OPEN_ID。
+def _load_feishu_creds() -> tuple[str, str, str]:
+    try:
+        from notify.feishu_secret import (
+            FEISHU_APP_ID as _id,
+            FEISHU_APP_SECRET as _sec,
+            FEISHU_OPEN_ID as _oid,
+        )
+        return _id, _sec, _oid
+    except Exception:
+        return (
+            os.environ.get("FEISHU_APP_ID", ""),
+            os.environ.get("FEISHU_APP_SECRET", ""),
+            os.environ.get("FEISHU_OPEN_ID", ""),
+        )
+
+
+FEISHU_APP_ID, FEISHU_APP_SECRET, FEISHU_OPEN_ID = _load_feishu_creds()
+FEISHU_TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
+FEISHU_MSG_URL = "https://open.feishu.cn/open-apis/im/v1/messages"
+
+# tenant_access_token 内存缓存（有效期 7200s，留 300s 提前刷新）
+_TOKEN_CACHE: dict = {"token": None, "expire": 0.0}
+_TOKEN_LOCK = threading.Lock()
 
 
 def _load_dedup() -> dict:
@@ -74,6 +106,83 @@ def push_feishu(webhook: str, rows: list[dict]) -> bool:
         return False
 
 
+# ==========================================================
+# 飞书自建应用 · 单聊推送（token 缓存 + 增量批量）
+# ==========================================================
+def _feishu_token() -> str | None:
+    """获取 tenant_access_token（内存缓存，7200s 有效，提前 300s 刷新）"""
+    with _TOKEN_LOCK:
+        now = time.time()
+        if _TOKEN_CACHE["token"] and _TOKEN_CACHE["expire"] > now + 300:
+            return _TOKEN_CACHE["token"]
+        try:
+            r = requests.post(
+                FEISHU_TOKEN_URL,
+                json={"app_id": FEISHU_APP_ID, "app_secret": FEISHU_APP_SECRET},
+                timeout=10,
+            )
+            j = r.json()
+            if j.get("code") != 0:
+                return None
+            _TOKEN_CACHE["token"] = j["tenant_access_token"]
+            _TOKEN_CACHE["expire"] = time.time() + int(j.get("expire", 7200))
+            return _TOKEN_CACHE["token"]
+        except Exception:
+            return None
+
+
+def push_feishu_api(rows: list[dict], open_id: str | None = None,
+                    title: str = "AI盯盘信号", log=print) -> bool:
+    """用飞书自建应用凭据发单聊消息（内容富文本带三个评分）。
+
+    一次调用只发一条汇总消息（把所有达标标的拼进一条），避免刷屏。
+    返回是否发送成功。
+    """
+    if not rows:
+        return False
+    open_id = open_id or FEISHU_OPEN_ID
+    token = _feishu_token()
+    if not token:
+        log("飞书 API：获取 token 失败")
+        return False
+
+    lines = [f"📊 **{title}**  {time.strftime('%Y-%m-%d %H:%M')}",
+             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条："]
+    for r in rows:
+        chg = r.get("change_pct", 0)
+        sign = "+" if chg >= 0 else ""
+        reason = r.get("reason", "") or ""
+        lines.append(
+            f"• {r.get('code','')} {r.get('name','')} | {sign}{chg:.2f}%"
+            f" | {r.get('strategy','')}"
+            f"\n   关注{r.get('final', r.get('score',0)):.2f}"
+            f" 形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f}"
+            f" | {reason}"
+        )
+    text = "\n".join(lines)
+
+    payload = {
+        "receive_id": open_id,
+        "msg_type": "text",
+        "content": json.dumps({"text": text}, ensure_ascii=False),
+    }
+    try:
+        resp = requests.post(
+            f"{FEISHU_MSG_URL}?receive_id_type=open_id",
+            json=payload,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=10,
+        )
+        j = resp.json()
+        if j.get("code") == 0:
+            return True
+        log(f"飞书 API 发送失败: code={j.get('code')} msg={j.get('msg')}")
+        return False
+    except Exception as e:
+        log(f"飞书 API 异常: {type(e).__name__}: {e}")
+        return False
+
+
 def push_wechat(webhook: str, rows: list[dict]) -> bool:
     if not webhook or not rows:
         return False
@@ -86,17 +195,71 @@ def push_wechat(webhook: str, rows: list[dict]) -> bool:
 
 
 def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
-    n = cfg.get("notify", {})
-    min_score = n.get("min_push_score", 0)
-    dedup_min = n.get("push_dedup_min", 30)
+    """推送筛选（按 bt_zero_pattern.py 回测结论调整）。
 
-    picked = [r for r in rows if r.get("score", 0) >= min_score]
+    回测结论（300只×800日，19.6万条）：
+      - 0/1/0 纯截面组：1日胜率 50.2% / 5日 51.5% / 5日超额 +0.54%，t=11.34 显著
+      - 形态命中组：1日胜率 46.7% / 5日超额 -2.47%（负 alpha，不优推）
+      - 0/1/0 组分状态：bull 50.4% / range 46.1%（弱） / bear 51.0%（强）
+
+    调整：
+      1. 0/1/0 组（strategy_id=cross_sec）优先推送，排序置顶
+      2. 0/1/0 组不要求形态强度 score（它本就是无形态），只要求截面分
+      3. 震荡市 range 时 0/1/0 组降权：提高截面门槛、排序后置
+    """
+    n = cfg.get("notify", {})
+    min_final = n.get("min_push_score", 0)      # 关注度 final ≥
+    min_shape = n.get("min_shape_score", 0)     # 形态强度 score >（仅形态命中组）
+    min_cs = n.get("min_cs_score", 0)           # 截面相对位 cs_score >
+    dedup_min = n.get("push_dedup_min", 30)
+    open_id = n.get("feishu_open_id", FEISHU_OPEN_ID)
+    # 震荡市对 0/1/0 组的额外截面门槛（降权）
+    range_cs_boost = float(n.get("range_cs_boost", 0.5))
+
+    def _is_cs(r):
+        return r.get("strategy_id") == "cross_sec"
+
+    def _pass(r):
+        final = r.get("final", r.get("score", 0))
+        shape = r.get("score", 0)
+        cs = r.get("cs_score", 0)
+        regime = r.get("regime", "")
+        if _is_cs(r):
+            # 0/1/0 组：它入池时已满足「cs ≥ 当日80%分位 cutoff」，不再重复卡 min_cs；
+            # 只要求关注度 final 达标。震荡市降权 → 额外要求 cs > min_cs + boost。
+            if regime == "range":
+                return final >= min_final and cs > (min_cs + range_cs_boost)
+            return final >= min_final
+        # 形态命中组：原三门槛
+        return final >= min_final and shape > min_shape and cs > min_cs
+
+    picked = [r for r in rows if _pass(r)]
+
+    # 排序：0/1/0 组优先 → 组内 final 降序；震荡市的 0/1/0 组后置
+    def _sort_key(r):
+        cs_grp = _is_cs(r)
+        range_penalty = 1 if (cs_grp and r.get("regime") == "range") else 0
+        # 优先级：非震荡的 0/1/0 (0) > 形态命中 (1) > 震荡的 0/1/0 (2)
+        if cs_grp and not range_penalty:
+            prio = 0
+        elif not cs_grp:
+            prio = 1
+        else:
+            prio = 2
+        return (prio, -float(r.get("final", r.get("score", 0))))
+
+    picked.sort(key=_sort_key)
     picked = filter_dedup(picked, dedup_min)
     if not picked:
         return {"sent": 0, "feishu": False, "wechat": False}
 
-    ok_f = push_feishu(n.get("feishu_webhook", ""), picked)
+    n_cs = sum(1 for r in picked if _is_cs(r))
+    ok_f = push_feishu_api(picked, open_id=open_id, log=log)
+    if n.get("feishu_webhook"):
+        ok_fw = push_feishu(n.get("feishu_webhook", ""), picked)
+        ok_f = ok_f or ok_fw
     ok_w = push_wechat(n.get("wechat_webhook", ""), picked)
     if ok_f or ok_w:
-        log(f"推送 {len(picked)} 条 (飞书={ok_f} 微信={ok_w})")
+        log(f"推送 {len(picked)} 条（0/1/0={n_cs} 形态={len(picked)-n_cs}）"
+            f" (飞书={ok_f} 微信={ok_w})")
     return {"sent": len(picked), "feishu": ok_f, "wechat": ok_w}

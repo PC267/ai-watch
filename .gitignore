@@ -18,6 +18,7 @@ shots/
 .env
 .git-credentials
 .credentials
+notify/feishu_secret.py
 
 # Systemd service files (local paths, private)
 *.service

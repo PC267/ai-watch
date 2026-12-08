@@ -259,7 +259,9 @@ body_l, body_r = st.columns([1, 2])
 # 左栏：结构类型卡片
 # ==========================================================
 with body_l:
-    st.markdown("#### 六个观察类型")
+    _CN_NUM = {1: "一", 2: "二", 3: "三", 4: "四", 5: "五",
+               6: "六", 7: "七", 8: "八", 9: "九", 10: "十"}
+    st.markdown(f"#### {_CN_NUM.get(len(st_stats), len(st_stats))} 个观察类型")
     # 有命中的观察类型才高亮（橙粉渐变）
     for s in st_stats:
         on = "on" if s["count"] > 0 else ""
@@ -421,14 +423,15 @@ if rows:
             default=[],
         )
     with c_b:
-        min_score = st.slider("最低关注度", 0.0, 5.0, 0.0, 0.1)
+        min_score = st.slider("最低关注度", 0.0, 6.0, 0.0, 0.1)
     with c_c:
         kw = st.text_input("代码 / 名称 / 原因 搜索", "")
 
     if only:
         view = view[view["strategy"].isin(only)]
     if min_score > 0:
-        view = view[view["score"] >= min_score]
+        _fkey = "final" if "final" in view.columns else "score"
+        view = view[view[_fkey].fillna(0) >= min_score]
     if kw.strip():
         k = kw.strip()
         mask = (
