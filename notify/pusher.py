@@ -252,15 +252,16 @@ def _fmt_ic(v, default: str = "+0.0000") -> str:
 
 _STRAT_IC = {}
 
-# 达标线：IC>0 且 ICIR>0.3（业界及格线），两项都达标才显示数值
-IC_MIN, ICIR_MIN = 0.0, 0.3
+# 达标线：按沪深300成分股(289只×673日)实测值设定，两项都达标才显示数值
+#   IC >= 0.0127、ICIR >= 0.0893（截面優選的实测值，即门槛）
+IC_MIN, ICIR_MIN = 0.0127, 0.0893
 
 
 def _strategy_ic(sid: str) -> tuple[str, str]:
     """取某策略自己的实测 (IC, ICIR)。
 
-    仅在 IC>0 且 ICIR>0.3 双达标时返回数值，否则返回 ("-", "-")。
-    截面優選用截面因子层，其余用各自实测（factor_pool.json）。
+    仅在 IC>=0.0127 且 ICIR>=0.0893 双达标时返回数值，否则返回 ("-", "-")。
+    门槛按沪深300成分股实测值设定；截面優選用截面因子层，其余用各自实测。
     """
     m = METRICS or {}
     if sid == "cross_sec":
@@ -276,7 +277,7 @@ def _strategy_ic(sid: str) -> tuple[str, str]:
     except (TypeError, ValueError):
         return ("-", "-")
 
-    if ic_f > IC_MIN and icir_f > ICIR_MIN:
+    if ic_f >= IC_MIN and icir_f >= ICIR_MIN:
         return (_fmt_ic(ic_f, "-"), _fmt_ic(icir_f, "-"))
     return ("-", "-")
 

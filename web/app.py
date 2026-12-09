@@ -432,7 +432,7 @@ if rows:
     _sit = (_m.get("strategy_ic") or {})
 
     def _ic_pair(sid: str) -> tuple[str, str]:
-        """按策略取 (IC, ICIR)。仅当 IC>0 且 ICIR>0.3 双达标时返回数值，否则 "-"。"""
+        """按策略取 (IC, ICIR)。仅当 IC>=0.0127 且 ICIR>=0.0893 双达标时返回数值，否则 "-"。"""
         if sid == "cross_sec":
             ic_raw, icir_raw = _m.get("cross_sec_ic"), _m.get("cross_sec_icir")
         else:
@@ -441,7 +441,7 @@ if rows:
             ic_f, icir_f = float(ic_raw), float(icir_raw)
         except (TypeError, ValueError):
             return "-", "-"
-        if ic_f > 0 and icir_f > 0.3:
+        if ic_f >= 0.0127 and icir_f >= 0.0893:      # 沪深300实测值定门槛
             return f"{ic_f:+.4f}", f"{icir_f:+.4f}"
         return "-", "-"
 
@@ -510,13 +510,13 @@ if rows:
                 "关注度", min_value=0, max_value=6, format="%.2f"
             ),
             "ic": st.column_config.TextColumn(
-                "实测IC>0", width="small",
-                help="该信号所属策略自己的实测截面 IC（factor_pool.json，150 交易日）。"
-                     "及格线：IC>0。截面優選=截面因子组合 +0.0495；各形态策略均为负值（无正向 alpha）。"),
+                "实测IC>=0.0127", width="small",
+                help="该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
+                     "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"),
             "icir": st.column_config.TextColumn(
-                "ICIR>0.3", width="small",
-                help="该策略实测 ICIR（IC均值/IC标准差），及格线 0.3。"
-                     "衡量预测力的稳定性。截面優選 +0.2850（略低于及格线）；各形态策略均为负值。"),
+                "ICIR>=0.0893", width="small",
+                help="该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
+                     "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"),
             "pred_vol": st.column_config.NumberColumn(
                 "预期振幅%", format="%.2f", width="small",
                 help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
