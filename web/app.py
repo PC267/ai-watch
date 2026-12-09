@@ -183,8 +183,16 @@ def _mtime() -> float:
         return 0.0
 
 
+# ==========================================================
+# 访问口令（登录门，未配置口令时不拦截）
+# ==========================================================
+from engine.web_auth import require_login  # noqa: E402
+
+if not require_login(st):
+    st.stop()
+
 data = load_latest(_mtime())
-# 实测指标（来自 config metrics，经 main.py 写入 latest.json）
+# 实测指标（来自 .env，pusher 合并后经 main.py 写入 latest.json）
 _m = (data.get("metrics") or {}) if isinstance(data, dict) else {}
 
 # ==========================================================

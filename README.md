@@ -161,6 +161,24 @@ python3 -m venv .venv
 .venv/bin/streamlit run web/app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
 ```
 
+### Web 访问口令
+
+页面默认需口令访问（登录保护，避免未授权查看）。口令配置在项目根 `.env`：
+
+| 键 | 说明 |
+|---|---|
+| `WEB_PASSWORD` | 固定口令，长期有效（可选） |
+| `WEB_OTP` | 一次性口令，登录一次后自动作废 |
+
+**生成一次性口令**：
+
+```bash
+.venv/bin/python engine/web_auth.py --gen
+.venv/bin/python engine/web_auth.py --show   # 查看当前口令状态
+```
+
+两者都不设置时页面不拦截（向后兼容）。
+
 ### systemd 常驻
 
 ```bash
