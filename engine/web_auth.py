@@ -183,23 +183,23 @@ def require_login(st) -> bool:
     st.markdown('<div class="aw-login-sub">请输入验证器中的一次性动态码登录</div>',
                 unsafe_allow_html=True)
 
-    if _env("WEB_TOTP_SECRET"):
-        with st.expander("首次使用？用验证器扫码", expanded=False):
-            st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，然后输入生成的 6 位动态码登录：")
-            try:
-                import qrcode
-                from io import BytesIO
-                uri = otp_provisioning_uri()
-                qr = qrcode.QRCode(box_size=6, border=2)
-                qr.add_data(uri)
-                qr.make(fit=True)
-                img = qr.make_image(fill_color="black", back_color="white")
-                buf = BytesIO()
-                img.save(buf, format="PNG")
-                st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器")
-            except Exception as e:
-                st.caption(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加")
-            st.code(otp_provisioning_uri(), language=None)
+    if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
+        # 仅在首次绑定前显示二维码；成功登录后置 WEB_TOTP_BOUND=1，二维码自动消失
+        st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，输入生成的 6 位动态码完成首次绑定：")
+        try:
+            import qrcode
+            from io import BytesIO
+            uri = otp_provisioning_uri()
+            qr = qrcode.QRCode(box_size=6, border=2)
+            qr.add_data(uri)
+            qr.make(fit=True)
+            img = qr.make_image(fill_color="black", back_color="white")
+            buf = BytesIO()
+            img.save(buf, format="PNG")
+            st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器（仅首次显示）")
+        except Exception as e:
+            st.caption(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加")
+        st.code(otp_provisioning_uri(), language=None)
 
     with st.form("aw_login", clear_on_submit=False):
         username = st.text_input("用户名", value=_env("WEB_USERNAME", "admin"),
@@ -212,6 +212,9 @@ def require_login(st) -> bool:
         passed, msg = verify(code, username)
         if passed:
             st.session_state["aw_authed"] = True
+            # 首次登录成功 → 标记已绑定，二维码之后不再显示
+            if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
+                _set_env("WEB_TOTP_BOUND", "1")
             st.markdown(f'<div style="color:#39d98a;font-size:13px">✅ {msg}</div>',
                         unsafe_allow_html=True)
             time.sleep(0.4)
