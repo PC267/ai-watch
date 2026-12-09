@@ -33,6 +33,7 @@ from engine.screener import (  # noqa: E402
     strategy_stats,
 )
 from notify.pusher import push_all  # noqa: E402
+from engine.observe_archive import append_records, prune  # noqa: E402
 
 CFG_PATH = os.environ.get("AW_CONFIG", os.path.join(BASE, "config.yaml"))
 
@@ -221,6 +222,15 @@ def scan(limit: int | None = None) -> dict:
         f"耗时 {time.time()-t0:.1f}s（新增 {new_cnt}）",
         "done",
     )
+
+    # 观察记录归档（按日增量追加，保留最近 5 天，自动清理最早）
+    try:
+        n_arc = append_records(res["rows"], log=lambda m: RUNLOG.add(m, "archive"))
+        if n_arc:
+            RUNLOG.add(f"观察记录归档 +{n_arc} 条", "archive")
+        prune(log=lambda m: RUNLOG.add(m, "archive"))
+    except Exception as e:
+        RUNLOG.add(f"观察记录归档异常：{e}", "error")
 
     # 推送
     try:

@@ -533,6 +533,68 @@ if rows:
 else:
     st.warning("本轮无观察对象")
 
+# ==========================================================
+# 历史观察记录（最近 5 天，可搜索）
+# ==========================================================
+st.markdown("---")
+try:
+    from engine.observe_archive import load_records, available_dates, stats as arch_stats
+    _st = arch_stats()
+    st.markdown(f"#### 历史观察记录 · 保留最近 {_st['keep']} 天 · 当前 {_st['days']} 天归档")
+
+    if _st["days"] == 0:
+        st.info("暂无历史记录，扫描一次后自动归档到 logs/observe_YYYY-MM-DD.jsonl")
+    else:
+        hc1, hc2 = st.columns([1, 2])
+        with hc1:
+            _date_opts = ["全部（最近5天）"] + [f"{d}（{_st['per_day'].get(d,0)}条）"
+                                           for d in _st["dates"]]
+            _sel = st.selectbox("选择日期", _date_opts, index=0)
+        with hc2:
+            _kw = st.text_input("历史搜索（代码 / 名称 / 类型 / 观察依据）", "",
+                                key="hist_kw")
+
+        if _sel.startswith("全部"):
+            _recs = load_records()
+        else:
+            _recs = load_records(date_str=_sel.split("（")[0])
+
+        if _kw.strip():
+            _k = _kw.strip()
+            _recs = [r for r in _recs
+                     if _k in str(r.get("code", ""))
+                     or _k in str(r.get("name", ""))
+                     or _k in str(r.get("strategy", ""))
+                     or _k in str(r.get("reason", ""))]
+
+        if not _recs:
+            st.warning("无匹配记录")
+        else:
+            _hdf = pd.DataFrame(_recs)
+            _hcols = ["date", "time", "code", "name", "change_pct", "strategy",
+                      "score", "cs_score", "final", "pred_vol", "reason"]
+            _hcols = [c for c in _hcols if c in _hdf.columns]
+            st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
+            st.dataframe(
+                _hdf[_hcols].sort_values(["date", "time"], ascending=False),
+                width="stretch", hide_index=True, height=340,
+                column_config={
+                    "date": st.column_config.TextColumn("日期", width="small"),
+                    "time": st.column_config.TextColumn("时间", width="small"),
+                    "code": st.column_config.TextColumn("代码", width="small"),
+                    "name": st.column_config.TextColumn("名称"),
+                    "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f"),
+                    "strategy": st.column_config.TextColumn("类型"),
+                    "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small"),
+                    "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small"),
+                    "final": st.column_config.NumberColumn("关注度", format="%.2f", width="small"),
+                    "pred_vol": st.column_config.NumberColumn("预期振幅%", format="%.2f", width="small"),
+                    "reason": st.column_config.TextColumn("观察依据", width="large"),
+                },
+            )
+except Exception as _he:
+    st.caption(f"历史观察记录暂不可用：{_he}")
+
 st.caption("信号观察台 · 仅供信息参考 · 不构成任何投资建议")
 
 # 自动刷新
