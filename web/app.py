@@ -454,14 +454,17 @@ try:
         ltdf.columns = ["代码","位置","26周动量%","回撤%","营收增速%","财务分","报告期","观察分"]
         ltdf["代码"] = ltdf["代码"].astype(str).str.zfill(6)
         with st.container():
-            st.dataframe(ltdf, use_container_width=True, hide_index=True, height=360,
+            _C = "center"
+            st.dataframe(ltdf, width="stretch", hide_index=True, height=360,
                          column_config={
-                             "位置": st.column_config.NumberColumn("位置", format="%.2f"),
-                             "26周动量%": st.column_config.NumberColumn("26周动量%", format="%.1f"),
-                             "回撤%": st.column_config.NumberColumn("回撤%", format="%.1f"),
-                             "营收增速%": st.column_config.NumberColumn("营收增速%", format="%.1f"),
-                             "财务分": st.column_config.NumberColumn("财务分", format="%.2f"),
-                             "观察分": st.column_config.NumberColumn("观察分", format="%.3f"),
+                             "代码": st.column_config.TextColumn("代码", alignment=_C),
+                             "位置": st.column_config.NumberColumn("位置", format="%.2f", alignment=_C),
+                             "26周动量%": st.column_config.NumberColumn("26周动量%", format="%.1f", alignment=_C),
+                             "回撤%": st.column_config.NumberColumn("回撤%", format="%.1f", alignment=_C),
+                             "营收增速%": st.column_config.NumberColumn("营收增速%", format="%.1f", alignment=_C),
+                             "财务分": st.column_config.NumberColumn("财务分", format="%.2f", alignment=_C),
+                             "报告期": st.column_config.TextColumn("报告期", alignment=_C),
+                             "观察分": st.column_config.NumberColumn("观察分", format="%.3f", alignment=_C),
                          })
     else:
         st.info("中长期观察：财务数据不足")
