@@ -221,16 +221,14 @@ notify:
   # 可选兜底 webhook（留空则不用）
   feishu_webhook: ""
   wechat_webhook: ""
-  # 推送门槛（三者都满足才推）：
+  # 推送门槛（仅对「形态命中组」生效，三者都满足才推）：
   #   min_push_score : 关注度(final) >= 该值
   #   min_shape_score: 形态强度(score) > 该值
   #   min_cs_score   : 截面相对位(cs_score) > 该值
+  # 注意：「截面優選」组不受这三条门槛限制，全量推送，且只推微信。
   min_push_score: 3.0
   min_shape_score: 2.2
   min_cs_score: 3.0
-  # 震荡市(range)对「0/1/0 截面优选」组的降权：
-  # 该组震荡市 1日胜率仅 46.1%/均收益 -0.23%，故提高截面门槛并排序后置
-  range_cs_boost: 0.5
   push_dedup_min: 30              # 同一标的 N 分钟内不重复推送
 
 # ---------- 展示 ----------

@@ -307,60 +307,40 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     open_id = FEISHU_OPEN_ID or n.get("feishu_open_id", "")
     chat_id_cfg = FEISHU_CHAT_ID or n.get("feishu_chat_id", "")
     wechat_target_cfg = WECHAT_TARGET or n.get("wechat_target", "")
-    # 震荡市对 0/1/0 组的额外截面门槛（降权）
-    range_cs_boost = float(n.get("range_cs_boost", 0.5))
 
     def _is_cs(r):
         return r.get("strategy_id") == "cross_sec"
 
-    def _pass(r):
+    # ---- 分流（用户规则）：截面優選不受任何门槛限制，只推微信 ----
+    #                      其余形态走三门槛，只推飞书
+    def _pass_form(r):
+        """形态命中组的三门槛"""
         final = r.get("final", r.get("score", 0))
         shape = r.get("score", 0)
         cs = r.get("cs_score", 0)
-        regime = r.get("regime", "")
-        if _is_cs(r):
-            # 0/1/0 组：它入池时已满足「cs ≥ 当日80%分位 cutoff」，不再重复卡 min_cs；
-            # 只要求关注度 final 达标。震荡市降权 → 额外要求 cs > min_cs + boost。
-            if regime == "range":
-                return final >= min_final and cs > (min_cs + range_cs_boost)
-            return final >= min_final
-        # 形态命中组：原三门槛
         return final >= min_final and shape > min_shape and cs > min_cs
 
-    picked = [r for r in rows if _pass(r)]
+    cs_picked = [r for r in rows if _is_cs(r)]            # 截面優選：全量，不筛
+    form_picked = [r for r in rows if not _is_cs(r) and _pass_form(r)]
 
-    # 排序：0/1/0 组优先 → 组内 final 降序；震荡市的 0/1/0 组后置
-    def _sort_key(r):
-        cs_grp = _is_cs(r)
-        range_penalty = 1 if (cs_grp and r.get("regime") == "range") else 0
-        # 优先级：非震荡的 0/1/0 (0) > 形态命中 (1) > 震荡的 0/1/0 (2)
-        if cs_grp and not range_penalty:
-            prio = 0
-        elif not cs_grp:
-            prio = 1
-        else:
-            prio = 2
-        return (prio, -float(r.get("final", r.get("score", 0))))
-
-    picked.sort(key=_sort_key)
-    if not picked:
+    if not cs_picked and not form_picked:
         return {"sent": 0, "feishu": False, "wechat": False}
 
-    # ---- 分流：截面優選(0/1/0) → 微信；其他(形态命中) → 飞书 ----
+    # ---- 分流：截面優選(0/1/0) → 只推微信；形态命中 → 只推飞书 ----
     # 去重放在分流之后：某组渠道未配置时，不会白吃掉该组的去重时间戳
-    cs_rows = filter_dedup([r for r in picked if _is_cs(r)], dedup_min)
-    other_rows = filter_dedup([r for r in picked if not _is_cs(r)], dedup_min)
+    cs_rows = filter_dedup(cs_picked, dedup_min)
+    other_rows = filter_dedup(form_picked, dedup_min)
 
     ok_f = ok_w = False
     if other_rows:
-        # 优先发到飞书群聊（chat_id，来自 .env FEISHU_CHAT_ID），未配置则回退单聊
+        # 飞书群聊（chat_id，来自 .env FEISHU_CHAT_ID），未配置则回退单聊
         ok_f = push_feishu_api(other_rows, open_id=open_id, chat_id=chat_id_cfg,
                                title="AI盯盘信号 · 形态", log=log)
         if n.get("feishu_webhook"):
             ok_fw = push_feishu(n.get("feishu_webhook", ""), other_rows)
             ok_f = ok_f or ok_fw
     if cs_rows:
-        # 优先走 OpenClaw 微信通道（.env WECHAT_TARGET），回退企业微信 webhook
+        # 截面優選只走微信（OpenClaw 通道）；未配置时退企业微信 webhook
         if wechat_target_cfg:
             ok_w = push_wechat_openclaw(cs_rows, wechat_target_cfg,
                                         title="AI盯盘信号 · 截面優選", log=log)
@@ -370,13 +350,6 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
                 ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
             else:
                 log(f"截面優選 {len(cs_rows)} 条未能推送：WECHAT_TARGET / wechat_webhook 均未配置")
-
-        # 微信失败（个人号 bot 回复窗口过期等）→ 降级推飞书，保证信息不丢
-        if not ok_w and n.get("wechat_fallback_feishu", True):
-            log(f"微信推送失败，截面優選 {len(cs_rows)} 条降级推飞书")
-            ok_fb = push_feishu_api(cs_rows, open_id=open_id, chat_id=chat_id_cfg,
-                                    title="AI盯盘信号 · 截面優選（微信降级）", log=log)
-            ok_f = ok_f or ok_fb
 
     if ok_f or ok_w:
         log(f"推送 {len(other_rows) + len(cs_rows)} 条"
