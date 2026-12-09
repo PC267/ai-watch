@@ -153,15 +153,24 @@ def main():
     ap.add_argument("--sample", type=int, default=300)
     ap.add_argument("--days", type=int, default=800)
     ap.add_argument("--workers", type=int, default=24)
+    ap.add_argument("--hs300", action="store_true", help="用沪深300成分股")
+    ap.add_argument("--out", default=OUT, help="输出 json 路径")
     args = ap.parse_args()
 
     t0 = time.time()
-    allc = [c for c in (list_codes("sh", "day") + list_codes("sz", "day"))
-            if c[:2] in ("60", "00", "30")]
-    allc = sorted(set(allc))
-    step = max(1, len(allc) // args.sample)
-    codes = allc[::step][: args.sample]
-    print(f"vipdoc {len(allc)} 只 → 取样 {len(codes)} 只")
+    if args.hs300:
+        import akshare as ak
+        idx = ak.index_stock_cons(symbol="000300")
+        codes = [str(c).zfill(6) for c in idx["品种代码"]]
+        codes = sorted(set(codes))
+        print(f"沪深300 成分股 {len(codes)} 只")
+    else:
+        allc = [c for c in (list_codes("sh", "day") + list_codes("sz", "day"))
+                if c[:2] in ("60", "00", "30")]
+        allc = sorted(set(allc))
+        step = max(1, len(allc) // args.sample)
+        codes = allc[::step][: args.sample]
+        print(f"vipdoc {len(allc)} 只 → 取样 {len(codes)} 只")
 
     hist_map = read_codes(codes, "day")
     print(f"日线就绪 {len(hist_map)} 只")
@@ -198,7 +207,8 @@ def main():
     print(f"面板 {len(df)} 行 / {df['date'].nunique()} 交易日，耗时 {time.time()-t0:.0f}s")
 
     print("\n" + "=" * 92)
-    print("各策略实测 IC / ICIR（大样本：294只 × 800日，无前视）")
+    _pool = "沪深300成分股" if args.hs300 else "均匀取样"
+    print(f"各策略实测 IC / ICIR（{_pool}：{len(kept)}只 × {df['date'].nunique()}日，无前视）")
     print("=" * 92)
     print(f"{'策略':<18}{'命中数':>8}{'IC(1日)':>11}{'ICIR(1日)':>11}"
           f"{'IC>0天占比':>12}{'IC(5日)':>11}{'ICIR(5日)':>11}")
@@ -225,9 +235,9 @@ def main():
         icir5 = f"{r5['icir']:+.4f}" if r5["icir"] is not None else "-"
         print(f"{sid:<18}{r1['hits']:>8}{ic1:>11}{icir1:>11}{win:>12}{ic5:>11}{icir5:>11}")
 
-    with open(OUT, "w", encoding="utf-8") as f:
+    with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print(f"\n已保存 {OUT}")
+    print(f"\n已保存 {args.out}")
 
     # ---- 生成 config 片段 ----
     print("\n" + "=" * 92)
