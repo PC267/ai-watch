@@ -44,7 +44,7 @@ CACHE = os.path.join(BASE, "results", "crosssec_sig_cache.pkl")
 FACTOR_POOL = os.path.join(BASE, "results", "factor_pool.json")
 
 POS_PCT = 0.80
-SL, TP = 0.05, 0.10          # 用户指定：-5% 止损 / +10% 止盈
+SL, TP = 0.10, 0.10          # 用户指定：-10% 止损 / +10% 止盈
 MAX_HOLD = 60                # 兜底：最多持有 60 交易日
 CS_TOP_PCT = 0.80
 IC_MIN, ICIR_MIN = 0.0, 0.3  # 策略准入门槛
@@ -284,9 +284,13 @@ def report(payload, label):
 
 
 def main():
+    global SL
     ap = argparse.ArgumentParser()
     ap.add_argument("--oos", action="store_true")
+    ap.add_argument("--sl", type=float, default=SL * 100,
+                    help="止损百分比（正数，如 10 表示 -10%%）")
     args = ap.parse_args()
+    SL = args.sl / 100.0
 
     if not os.path.exists(CACHE):
         print(f"缺少 {CACHE}，先跑 bt_crosssec_sweep.py 生成")
@@ -315,7 +319,7 @@ def main():
 
     print("\n" + "=" * 106)
     print("截面優選 × pred_vol 排序 · 交易回测")
-    print("初始 30000 · 单仓 80% · 止损 -5% · 止盈 +10% · 池内按预测振幅升序选股")
+    print(f"初始 30000 · 单仓 80% · 止损 -{SL*100:.0f}% · 止盈 +{TP*100:.0f}% · 池内按预测振幅升序选股")
     print("手续费：上证 佣金0.1%(最低5元)+过户费0.06元/100股+印花税0.1%(卖)")
     print("        深证 佣金0.1%(最低5元)+印花税0.1%(卖)")
     print("=" * 106)
@@ -352,11 +356,12 @@ def main():
         print(f"{str(x['date'])[:10]:<12}{x['equity']:>12,.2f}"
               f"{(x['equity']/INIT_CASH-1)*100:>+10.2f}%{x['dd']:>8.2f}%")
 
-    tr.to_csv(os.path.join(BASE, "results", "ic_predvol_trades.csv"),
+    _tag = f"sl{int(round(SL*100))}"
+    tr.to_csv(os.path.join(BASE, "results", f"ic_predvol_trades_{_tag}.csv"),
               index=False, encoding="utf-8-sig")
-    r["curve"].to_csv(os.path.join(BASE, "results", "ic_predvol_equity.csv"),
+    r["curve"].to_csv(os.path.join(BASE, "results", f"ic_predvol_equity_{_tag}.csv"),
                       index=False, encoding="utf-8-sig")
-    print("\n清单已存 results/ic_predvol_trades.csv")
+    print(f"\n清单已存 results/ic_predvol_trades_{_tag}.csv")
 
 
 if __name__ == "__main__":
