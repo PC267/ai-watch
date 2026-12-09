@@ -109,55 +109,73 @@ def _load_state() -> dict:
 # 信号流水累积
 # ==========================================================
 def append_signals(rows: list[dict]) -> int:
-    """把本轮信号去重追加到 signals.csv（同一 code+strategy 同日只记一次）"""
-    path = _p("signals_file")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    seen: set[str] = set()
-    if os.path.exists(path):
-        try:
-            import csv
+    """把本轮信号写入 signals.csv（同日同标的以最新一次为准，覆盖旧记录）。
 
-            with open(path, encoding="utf-8") as f:
-                for rec in csv.DictReader(f):
-                    seen.add(f"{rec.get('date','')}|{rec.get('code','')}|{rec.get('strategy','')}")
-        except Exception:
-            pass
-
+    规则：
+      - 当日同一 code+strategy 多次出现 → 只保留**最新时间**那一条，旧行删除
+      - 其他日期与其他标的的记录原样保留（只增不删）
+    返回本轮新增/更新的条数。
+    """
     import csv
 
+    path = _p("signals_file")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
-    new_rows = []
+
+    # ---- 读入现有记录，按「日期|代码|策略」建索引 ----
+    fieldnames = ["date", "time", "code", "name", "price", "change_pct",
+                  "turnover", "strategy", "score", "shape", "reason", "board"]
+    existing: dict[str, dict] = {}
+    order: list[str] = []
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                rd = csv.DictReader(f)
+                if rd.fieldnames:
+                    fieldnames = rd.fieldnames
+                for rec in rd:
+                    key = f"{rec.get('date','')}|{rec.get('code','')}|{rec.get('strategy','')}"
+                    if key not in existing:
+                        order.append(key)
+                    existing[key] = rec
+        except Exception:
+            existing, order = {}, []
+
+    # ---- 本轮记录覆盖写入（最新覆盖旧）----
+    n_updated = 0
     for r in rows:
         key = f"{today}|{r['code']}|{r['strategy']}"
-        if key in seen:
-            continue
-        seen.add(key)
-        new_rows.append(
-            {
-                "date": today,
-                "time": r.get("time", ""),
-                "code": r["code"],
-                "name": r["name"],
-                "price": r["price"],
-                "change_pct": r["change_pct"],
-                "turnover": r["turnover"],
-                "strategy": r["strategy"],
-                "score": r["score"],
-                "shape": r.get("shape", ""),
-                "reason": r.get("reason", ""),
-                "board": r.get("board", ""),
-            }
-        )
+        rec = {
+            "date": today,
+            "time": r.get("time", ""),
+            "code": r["code"],
+            "name": r["name"],
+            "price": r["price"],
+            "change_pct": r["change_pct"],
+            "turnover": r["turnover"],
+            "strategy": r["strategy"],
+            "score": r["score"],
+            "shape": r.get("shape", ""),
+            "reason": r.get("reason", ""),
+            "board": r.get("board", ""),
+        }
+        if key not in existing:
+            order.append(key)
+        existing[key] = rec
+        n_updated += 1
 
-    if not new_rows:
+    if not n_updated:
         return 0
-    exists = os.path.exists(path)
-    with open(path, "a", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(new_rows[0].keys()))
-        if not exists:
-            w.writeheader()
-        w.writerows(new_rows)
-    return len(new_rows)
+
+    # ---- 整表重写（原子替换）----
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
+        w.writeheader()
+        for key in order:
+            w.writerow(existing[key])
+    os.replace(tmp, path)
+    return n_updated
 
 
 # ==========================================================

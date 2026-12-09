@@ -71,38 +71,67 @@ def _load_day_keys(date_str: str) -> set[str]:
 
 
 def append_records(rows: list[dict], log=print) -> int:
-    """把本轮观察记录增量追加到当日文件，返回新增条数。
+    """把本轮观察记录写入当日文件（同日同标的以最新一次为准）。
 
-    同日同 code 同策略只记一次（以首次命中为准）。
+    规则：
+      - 当日同一 code+strategy 多次出现 → 只保留**最新时间**那一条，旧行删除
+      - 其他日期文件不受影响，只按 KEEP_DAYS 滚动清理
+    返回本轮写入/更新的条数。
     """
     if not rows:
         return 0
     today = datetime.now().strftime("%Y-%m-%d")
     os.makedirs(LOGS_DIR, exist_ok=True)
-    seen = _load_day_keys(today)
 
-    new_rows = []
+    # ---- 读入当日已有记录（保持顺序）----
+    p = _day_path(today)
+    existing: dict[str, dict] = {}
+    order: list[str] = []
+    if os.path.exists(p):
+        try:
+            with open(p, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except Exception:
+                        continue
+                    key = f"{rec.get('code','')}|{rec.get('strategy_id','')}"
+                    if key not in existing:
+                        order.append(key)
+                    existing[key] = rec
+        except Exception:
+            existing, order = {}, []
+
+    # ---- 本轮覆盖写入（最新覆盖旧）----
+    n = 0
     for r in rows:
-        key = f"{today}|{r.get('code','')}|{r.get('strategy_id','')}"
-        if key in seen:
-            continue
-        seen.add(key)
+        key = f"{r.get('code','')}|{r.get('strategy_id','')}"
         rec = {k: r.get(k) for k in FIELDS}
         rec["date"] = today
         if not rec.get("time"):
             rec["time"] = datetime.now().strftime("%H:%M:%S")
-        new_rows.append(rec)
+        if key not in existing:
+            order.append(key)
+        existing[key] = rec
+        n += 1
 
-    if not new_rows:
+    if not n:
         return 0
+
+    # ---- 整文件重写（原子替换）----
     try:
-        with open(_day_path(today), "a", encoding="utf-8") as f:
-            for rec in new_rows:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            for key in order:
+                f.write(json.dumps(existing[key], ensure_ascii=False) + "\n")
+        os.replace(tmp, p)
     except Exception as e:
         log(f"观察记录归档失败：{type(e).__name__}: {e}")
         return 0
-    return len(new_rows)
+    return n
 
 
 def prune(log=print) -> list[str]:
