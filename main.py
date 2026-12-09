@@ -268,12 +268,12 @@ def is_trading_day(dt: datetime | None = None) -> bool:
 
 
 def is_trading_time() -> bool:
-    """是否在可扫描时段：交易日 09:15–15:00（含午休，保证当天数据连续）"""
+    """是否在可扫描时段：交易日 09:15–11:35 与 12:55–15:05 两段"""
     now = datetime.now()
     if not is_trading_day(now):
         return False
     hm = now.strftime("%H:%M")
-    return "09:15" <= hm <= "15:00"
+    return ("09:15" <= hm <= "11:35") or ("12:55" <= hm <= "15:05")
 
 
 # ==========================================================
@@ -307,16 +307,16 @@ def main() -> None:
         # 非交易时段禁止扫描：行情不完整会污染当日 latest.json / 观察记录
         if not is_trading_time():
             RUNLOG.add(
-                "非交易时段（仅交易日 09:15–15:00 可扫描），本次跳过；"
+                "非交易时段（仅交易日 09:15–11:35、12:55–15:05 可扫描），本次跳过；"
                 "当日已有数据保留在页面", "warn")
-            print("非交易时段，跳过扫描。仅交易日 09:15–15:00 执行。")
+            print("非交易时段，跳过扫描。仅交易日 09:15–11:35、12:55–15:05 执行。")
             return
         scan(limit=limit)
         return
 
     interval = CFG.get("runtime", {}).get("scan_interval_min", 5)
     RUNLOG.add(
-        f"常驻扫描启动，间隔 {interval} 分钟，仅交易日 09:15–15:00 执行", "start")
+        f"常驻扫描启动，间隔 {interval} 分钟，仅交易日 09:15–11:35、12:55–15:05 执行", "start")
     while True:
         if is_trading_time():
             scan(limit=limit)
