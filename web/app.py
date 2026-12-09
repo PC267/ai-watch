@@ -438,12 +438,21 @@ if rows:
         v = _sit.get(sid)
         return _fmt_ic(v, "-") if v is not None else "-"
 
+    def _icir_of(sid: str) -> str:
+        """按策略取该策略自己的实测 ICIR"""
+        if sid == "cross_sec":
+            return _fmt_ic(_m.get("cross_sec_icir"), "+0.2850")
+        v = _sit.get(f"{sid}_icir")
+        return _fmt_ic(v, "-") if v is not None else "-"
+
     if "strategy_id" in df.columns:
         df["ic"] = df["strategy_id"].map(_ic_of)
+        df["icir"] = df["strategy_id"].map(_icir_of)
     else:
         df["ic"] = "-"
+        df["icir"] = "-"
     cols = ["time", "code", "name", "price", "change_pct", "turnover",
-            "strategy", "shape", "score", "cs_score", "final", "ic",
+            "strategy", "shape", "score", "cs_score", "final", "ic", "icir",
             "pred_vol", "risk_tag", "intraday_strength", "intraday_score",
             "fin_score", "fin_tag", "board", "reason"]
     cols = [c for c in cols if c in df.columns]
@@ -495,9 +504,13 @@ if rows:
                 "关注度", min_value=0, max_value=6, format="%.2f"
             ),
             "ic": st.column_config.TextColumn(
-                "实测IC", width="small",
+                "实测IC>0", width="small",
                 help="该信号所属策略自己的实测截面 IC（factor_pool.json，150 交易日）。"
-                     "截面優選=截面因子组合 IC +0.0495；各形态策略均为负值（无正向 alpha）。"),
+                     "及格线：IC>0。截面優選=截面因子组合 +0.0495；各形态策略均为负值（无正向 alpha）。"),
+            "icir": st.column_config.TextColumn(
+                "ICIR>0.3", width="small",
+                help="该策略实测 ICIR（IC均值/IC标准差），及格线 0.3。"
+                     "衡量预测力的稳定性。截面優選 +0.2850（略低于及格线）；各形态策略均为负值。"),
             "pred_vol": st.column_config.NumberColumn(
                 "预期振幅%", format="%.2f", width="small",
                 help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
