@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from datetime import datetime
 
@@ -22,6 +23,7 @@ import pandas as pd
 import streamlit as st
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE)   # 确保能 import engine/ data/ 等本地模块
 LATEST = os.path.join(BASE, "results", "latest.json")
 
 st.set_page_config(
