@@ -32,7 +32,7 @@ from engine.screener import (  # noqa: E402
     run_pipeline,
     strategy_stats,
 )
-from notify.pusher import push_all  # noqa: E402
+from notify.pusher import push_all, METRICS as PUSH_METRICS  # noqa: E402
 from engine.observe_archive import append_records, prune  # noqa: E402
 
 CFG_PATH = os.environ.get("AW_CONFIG", os.path.join(BASE, "config.yaml"))
@@ -204,7 +204,8 @@ def scan(limit: int | None = None) -> dict:
         "stats": res["stats"],
         "rows": res["rows"],
         "strategies": st_stats,
-        "metrics": CFG.get("metrics", {}),
+        # metrics 以 .env 为优先源（pusher 已合并 .env 与 config 的回退值）
+        "metrics": PUSH_METRICS or CFG.get("metrics", {}),
         "today": {
             "date": today,
             "processed": state["processed"],

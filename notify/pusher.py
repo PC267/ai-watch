@@ -225,16 +225,64 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         return False
 
 
+# .env 里各策略 IC/ICIR 的键名映射（sid -> ENV 前缀）
+_STRAT_ENV = {
+    "duck_head": "DUCK_HEAD",
+    "shrink_pullback": "SHRINK_PULLBACK",
+    "oversold_reversal": "OVERSOLD_REVERSAL",
+    "ma_squeeze": "MA_SQUEEZE",
+    "strong_trend": "STRONG_TREND",
+    "double_peak": "DOUBLE_PEAK",
+    "n_reversal": "N_REVERSAL",
+    "box_break": "BOX_BREAK",
+}
+
+
+def _to_float(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def _load_metrics() -> dict:
-    """读取 config.yaml 的 metrics 段（实测 IC 值），供消息标注使用。"""
+    """读取实测 IC 指标。优先 .env，缺失时回退 config.yaml 的 metrics 段。"""
+    m: dict = {}
+
+    # ---- 1) 主源：.env ----
+    m["cross_sec_ic"] = _to_float(_env("CROSS_SEC_IC"))
+    m["cross_sec_icir"] = _to_float(_env("CROSS_SEC_ICIR"))
+    m["vol_ic"] = _to_float(_env("VOL_IC"))
+    m["vol_icir"] = _to_float(_env("VOL_ICIR"))
+    sid_map: dict = {}
+    for sid, pre in _STRAT_ENV.items():
+        ic = _to_float(_env(f"{pre}_IC"))
+        icir = _to_float(_env(f"{pre}_ICIR"))
+        if ic is not None:
+            sid_map[sid] = ic
+        if icir is not None:
+            sid_map[f"{sid}_icir"] = icir
+    if sid_map:
+        m["strategy_ic"] = sid_map
+
+    # ---- 2) 回退：config.yaml（仅补齐 .env 缺失项）----
     try:
         import yaml
 
         with open(os.path.join(BASE, "config.yaml"), encoding="utf-8") as f:
             cfg = yaml.safe_load(f) or {}
-        return cfg.get("metrics", {}) or {}
+        cm = cfg.get("metrics", {}) or {}
+        for k in ("cross_sec_ic", "cross_sec_icir", "vol_ic", "vol_icir"):
+            if m.get(k) is None and cm.get(k) is not None:
+                m[k] = _to_float(cm.get(k))
+        csi = cm.get("strategy_ic") or {}
+        cur = m.setdefault("strategy_ic", {})
+        for k, v in csi.items():
+            if k not in cur:
+                cur[k] = _to_float(v)
     except Exception:
-        return {}
+        pass
+    return m
 
 
 METRICS = _load_metrics()
@@ -252,9 +300,10 @@ def _fmt_ic(v, default: str = "+0.0000") -> str:
 
 _STRAT_IC = {}
 
-# 达标线：按沪深300成分股(289只×673日)实测值设定，两项都达标才显示数值
-#   IC >= 0.0127、ICIR >= 0.0893（截面優選的实测值，即门槛）
-IC_MIN, ICIR_MIN = 0.0127, 0.0893
+# 达标线：从 .env 读取（IC_MIN / ICIR_MIN），默认按沪深300实测值
+#   两项都达标才显示数值
+IC_MIN = _to_float(_env("IC_MIN", "0.0127")) or 0.0127
+ICIR_MIN = _to_float(_env("ICIR_MIN", "0.0893")) or 0.0893
 
 
 def _strategy_ic(sid: str) -> tuple[str, str]:
@@ -378,10 +427,15 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
       3. 震荡市 range 时 0/1/0 组降权：提高截面门槛、排序后置
     """
     n = cfg.get("notify", {})
-    min_final = n.get("min_push_score", 0)      # 关注度 final ≥
-    min_shape = n.get("min_shape_score", 0)     # 形态强度 score >（仅形态命中组）
-    min_cs = n.get("min_cs_score", 0)           # 截面相对位 cs_score >
-    dedup_min = n.get("push_dedup_min", 30)
+    # 门槛优先 .env（MIN_PUSH_SCORE 等），缺失回退 config.yaml
+    min_final = (_to_float(_env("MIN_PUSH_SCORE")) if _env("MIN_PUSH_SCORE") else None)
+    min_final = min_final if min_final is not None else n.get("min_push_score", 0)
+    min_shape = (_to_float(_env("MIN_SHAPE_SCORE")) if _env("MIN_SHAPE_SCORE") else None)
+    min_shape = min_shape if min_shape is not None else n.get("min_shape_score", 0)
+    min_cs = (_to_float(_env("MIN_CS_SCORE")) if _env("MIN_CS_SCORE") else None)
+    min_cs = min_cs if min_cs is not None else n.get("min_cs_score", 0)
+    dedup_min = (_to_float(_env("PUSH_DEDUP_MIN")) if _env("PUSH_DEDUP_MIN") else None)
+    dedup_min = int(dedup_min) if dedup_min is not None else n.get("push_dedup_min", 30)
     # 推送目标优先取 .env（FEISHU_CHAT_ID / FEISHU_OPEN_ID / WECHAT_TARGET）
     open_id = FEISHU_OPEN_ID or n.get("feishu_open_id", "")
     chat_id_cfg = FEISHU_CHAT_ID or n.get("feishu_chat_id", "")

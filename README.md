@@ -194,6 +194,7 @@ systemctl status ai-watch-scanner
 | `results/latest.json` | 最新一轮观察结果 |
 | `results/signals.csv` | 观察流水累积（不删） |
 | `logs/observe_YYYY-MM-DD.jsonl` | 每日观察记录归档，按日增量追加，**只保留最近 5 天**，自动删除最早日期；页面可读取与搜索 |
+| `.env` | **本地配置主源**（不入库）：飞书/微信凭据、推送门槛、IC/ICIR 实测值与达标线 |
 | `README.md` | 本文件 |
 | `FINAL_BACKTEST.md` | 11 年完整回测与全部否定结论 |
 | `VALIDATION.md` | 前视偏差修正记录 |

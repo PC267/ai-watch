@@ -226,6 +226,8 @@ notify:
   #   min_shape_score: 形态强度(score) > 该值
   #   min_cs_score   : 截面相对位(cs_score) > 该值
   # 注意：「截面優選」组不受这三条门槛限制，全量推送，且只推微信。
+  # 注：以下三项及 push_dedup_min 的**主配置在 .env**（MIN_PUSH_SCORE 等），
+  #     这里保留为未配置 .env 时的回退默认值。
   min_push_score: 3.0
   min_shape_score: 2.2
   min_cs_score: 3.0
@@ -237,34 +239,8 @@ web:
   refresh_sec: 3
   page_size: 200
 
-# ---------- 实测指标（回测得出，用于页面展示与推送标注）----------
-# 数据来源：results/factor_pool.json（各策略截面 IC/ICIR）、
-#           engine/cross_sec.py（截面因子组合 IC）、engine/vol_model.py（振幅预测 IC）
-metrics:
-  # 截面因子组合（截面優選层）实测 IC / ICIR
-  # 口径：沪深300成分股 289只 × 673日（2023-08~2026-12），T+1开盘买入，无前视（calc_strategy_ic.py）
-  cross_sec_ic: +0.0127
-  cross_sec_icir: +0.0893
-  # 波动率模型预测次日振幅的实测 IC / ICIR（风险管理层，非选股信号）
-  vol_ic: +0.656
-  vol_icir: +9.87
-  # 各策略自己的实测截面 IC / ICIR（沪深300成分股 289只 × 673日，无前视）
-  # 注：IC 均极小（|IC|<0.013），ICIR 全部远低于 0.3 及格线 → 全部不达标注
-  strategy_ic:
-    duck_head: -0.0097
-    duck_head_icir: -0.1229
-    shrink_pullback: -0.0051
-    shrink_pullback_icir: -0.0385
-    oversold_reversal: +0.0025
-    oversold_reversal_icir: +0.0323
-    ma_squeeze: -0.0051
-    ma_squeeze_icir: -0.0530
-    strong_trend: -0.0087
-    strong_trend_icir: -0.0852
-    double_peak: -0.0062
-    double_peak_icir: -0.0815
-    n_reversal: -0.0031
-    n_reversal_icir: -0.0388
-    box_break: -0.0083
-    box_break_icir: -0.1016
+# ---------- 实测指标（IC/ICIR）----------
+# 已迁移到项目根 .env（主源），键见 .env 内 CROSS_SEC_IC / VOL_IC / *_IC / *_ICIR
+# 此处不再重复配置，避免双份维护产生歧义。
+# 未配置 .env 时，代码回退到内置默认值。
 
