@@ -166,13 +166,32 @@ def require_login(st) -> bool:
     # ---- 居中登录卡片（深色终端风，贴合页面整体）----
     st.markdown("""
     <style>
+    /* 登录页白底黑字（覆盖全局深色主题） */
     .aw-login-wrap{display:flex;justify-content:center;padding-top:8vh}
-    .aw-login-card{width:360px;background:#0f1620;border:1px solid #1c2a3a;
-        border-radius:14px;padding:28px 26px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
-    .aw-login-title{font-size:18px;font-weight:700;color:#7fd7ff;letter-spacing:.5px;margin-bottom:4px}
-    .aw-login-sub{color:#5b6b7d;font-size:12px;margin-bottom:18px}
-    .aw-login-card input{background:#0b0f14;border:1px solid #1c2a3a;color:#d8e0ea}
-    .aw-login-hint{color:#54677c;font-size:11.5px;margin-top:14px;line-height:1.6}
+    .aw-login-card{width:360px;background:#ffffff;border:1px solid #e2e8f0;
+        border-radius:14px;padding:28px 26px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
+    .aw-login-title{font-size:18px;font-weight:700;color:#0f172a;letter-spacing:.5px;margin-bottom:4px}
+    .aw-login-sub{color:#475569;font-size:12px;margin-bottom:18px}
+    .aw-login-card input{background:#ffffff;border:1px solid #cbd5e1;color:#0f172a}
+    .aw-login-hint{color:#64748b;font-size:11.5px;margin-top:14px;line-height:1.6}
+    /* 覆盖全局深色控件样式 */
+    .aw-login-card label, .aw-login-card p, .aw-login-card span,
+    .aw-login-card div, .aw-login-card h1, .aw-login-card h2,
+    .aw-login-card h3 { color:#0f172a !important; }
+    .aw-login-card [data-testid="stTextInputRootElement"] { background:#fff !important; }
+    .aw-login-card .stTextInput input {
+        background:#fff !important; color:#0f172a !important; border-color:#cbd5e1 !important;
+    }
+    .aw-login-card .stFormSubmitButton button {
+        background:#0f172a !important; color:#fff !important; border-color:#0f172a !important;
+    }
+    .aw-login-card .stFormSubmitButton button:hover { background:#1e293b !important; }
+    .aw-login-card code { background:#f1f5f9 !important; color:#0f172a !important; }
+    .aw-login-hint code { background:#f1f5f9 !important; color:#0f172a !important; }
+    .aw-login-hint div, .aw-login-hint span { color:#64748b !important; }
+    /* 二维码说明文字 */
+    .aw-login-card [data-testid="stCaptionContainer"] p,
+    .aw-login-card [data-testid="stCaptionContainer"] span { color:#475569 !important; }
     </style>
     """, unsafe_allow_html=True)
 
