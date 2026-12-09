@@ -192,11 +192,13 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         chg = r.get("change_pct", 0)
         sign = "+" if chg >= 0 else ""
         reason = r.get("reason", "") or ""
+        _ri, _rc = _strategy_ic(r.get("strategy_id", ""))
         lines.append(
             f"• {r.get('code','')} {r.get('name','')} | {sign}{chg:.2f}%"
             f" | {r.get('strategy','')}"
             f"\n   关注{r.get('final', r.get('score',0)):.2f}"
             f" 形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f}"
+            f" | 实测IC {_ri} ICIR {_rc}"
             f" | {reason}"
         )
     text = "\n".join(lines)
@@ -250,24 +252,37 @@ def _fmt_ic(v, default: str = "+0.0000") -> str:
 
 _STRAT_IC = {}
 
+# 达标线：IC>0 且 ICIR>0.3（业界及格线），两项都达标才显示数值
+IC_MIN, ICIR_MIN = 0.0, 0.3
+
 
 def _strategy_ic(sid: str) -> tuple[str, str]:
-    """取某策略自己的实测 (IC, ICIR)。截面優選用截面因子层，其余用各自实测。"""
+    """取某策略自己的实测 (IC, ICIR)。
+
+    仅在 IC>0 且 ICIR>0.3 双达标时返回数值，否则返回 ("-", "-")。
+    截面優選用截面因子层，其余用各自实测（factor_pool.json）。
+    """
     m = METRICS or {}
     if sid == "cross_sec":
-        return (_fmt_ic(m.get("cross_sec_ic"), "+0.0495"),
-                _fmt_ic(m.get("cross_sec_icir"), "+0.2850"))
-    s = (m.get("strategy_ic") or {})
-    ic = s.get(sid)
-    icir = s.get(f"{sid}_icir")
-    if ic is None:
-        # 未登记的策略不臆造数字
+        ic_raw = m.get("cross_sec_ic")
+        icir_raw = m.get("cross_sec_icir")
+    else:
+        s = (m.get("strategy_ic") or {})
+        ic_raw = s.get(sid)
+        icir_raw = s.get(f"{sid}_icir")
+
+    try:
+        ic_f, icir_f = float(ic_raw), float(icir_raw)
+    except (TypeError, ValueError):
         return ("-", "-")
-    return _fmt_ic(ic, "-"), _fmt_ic(icir, "-")
+
+    if ic_f > IC_MIN and icir_f > ICIR_MIN:
+        return (_fmt_ic(ic_f, "-"), _fmt_ic(icir_f, "-"))
+    return ("-", "-")
 
 
 def _ic_note(rows: list[dict]) -> str:
-    """表头 IC 标注：单一策略时给出该策略 IC，混合时给出层说明"""
+    """表头 IC 标注：单一策略且双达标时显示，否则省略"""
     sids = {r.get("strategy_id") for r in rows if r.get("strategy_id")}
     if len(sids) == 1:
         sid = sids.pop()
@@ -289,7 +304,7 @@ def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
         chg = r.get("change_pct", 0)
         sign = "+" if chg >= 0 else ""
         reason = r.get("reason", "") or ""
-        _ri, _ = _strategy_ic(r.get("strategy_id", ""))
+        _ri, _rc = _strategy_ic(r.get("strategy_id", ""))
         lines.append(
             f"{r.get('code','')} {r.get('name','')} {sign}{chg:.2f}% "
             f"{r.get('strategy','')}"
@@ -297,7 +312,7 @@ def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
         lines.append(
             f"  关注{r.get('final', r.get('score',0)):.2f} "
             f"形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f} "
-            f"实测IC {_ri}"
+            f"实测IC {_ri} ICIR {_rc}"
         )
         if reason:
             lines.append(f"  {reason}")

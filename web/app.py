@@ -431,19 +431,25 @@ if rows:
             return d
     _sit = (_m.get("strategy_ic") or {})
 
-    def _ic_of(sid: str) -> str:
-        """按策略取该策略自己的实测 IC（截面優選→截面因子层，其余→各自实测）"""
+    def _ic_pair(sid: str) -> tuple[str, str]:
+        """按策略取 (IC, ICIR)。仅当 IC>0 且 ICIR>0.3 双达标时返回数值，否则 "-"。"""
         if sid == "cross_sec":
-            return _fmt_ic(_m.get("cross_sec_ic"), "+0.0495")
-        v = _sit.get(sid)
-        return _fmt_ic(v, "-") if v is not None else "-"
+            ic_raw, icir_raw = _m.get("cross_sec_ic"), _m.get("cross_sec_icir")
+        else:
+            ic_raw, icir_raw = _sit.get(sid), _sit.get(f"{sid}_icir")
+        try:
+            ic_f, icir_f = float(ic_raw), float(icir_raw)
+        except (TypeError, ValueError):
+            return "-", "-"
+        if ic_f > 0 and icir_f > 0.3:
+            return f"{ic_f:+.4f}", f"{icir_f:+.4f}"
+        return "-", "-"
+
+    def _ic_of(sid: str) -> str:
+        return _ic_pair(sid)[0]
 
     def _icir_of(sid: str) -> str:
-        """按策略取该策略自己的实测 ICIR"""
-        if sid == "cross_sec":
-            return _fmt_ic(_m.get("cross_sec_icir"), "+0.2850")
-        v = _sit.get(f"{sid}_icir")
-        return _fmt_ic(v, "-") if v is not None else "-"
+        return _ic_pair(sid)[1]
 
     if "strategy_id" in df.columns:
         df["ic"] = df["strategy_id"].map(_ic_of)
