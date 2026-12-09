@@ -215,7 +215,25 @@ def scan(limit: int | None = None) -> dict:
         },
         "log": RUNLOG.lines[-40:],
     }
-    _write_json(_p("latest_file"), latest)
+    # ---- 保护：异常空轮次不覆盖已有当日数据 ----
+    # 场景：开盘首轮行情不全、行情源临时故障 → checked=0 或 universe 异常偏小。
+    # 此时保留上一轮的 latest.json，避免页面显示被清空。
+    keep_prev = False
+    if int(res.get("checked", 0)) <= 0 and int(res.get("universe", 0)) < 1000:
+        try:
+            with open(_p("latest_file"), encoding="utf-8") as f:
+                prev = json.load(f)
+            if prev.get("today", {}).get("date") == today and prev.get("count", 0) > 0:
+                keep_prev = True
+        except Exception:
+            pass
+
+    if keep_prev:
+        RUNLOG.add(
+            f"本轮数据异常（候选 {res.get('checked',0)} 只 / 全市场 {res.get('universe',0)} 只），"
+            f"保留上一轮结果，不覆盖当日数据", "warn")
+    else:
+        _write_json(_p("latest_file"), latest)
     _write_json(_p("state_file"), state)
 
     RUNLOG.add(
@@ -244,12 +262,18 @@ def scan(limit: int | None = None) -> dict:
     return res
 
 
+def is_trading_day(dt: datetime | None = None) -> bool:
+    """是否交易日（周一至周五；法定节假日由行情源自然体现）"""
+    return (dt or datetime.now()).weekday() < 5
+
+
 def is_trading_time() -> bool:
+    """是否在可扫描时段：交易日 09:15–15:00（含午休，保证当天数据连续）"""
     now = datetime.now()
-    if now.weekday() >= 5:
+    if not is_trading_day(now):
         return False
     hm = now.strftime("%H:%M")
-    return ("09:15" <= hm <= "11:35") or ("12:55" <= hm <= "15:05")
+    return "09:15" <= hm <= "15:00"
 
 
 # ==========================================================
@@ -280,13 +304,19 @@ def main() -> None:
     limit = None if args.no_limit else args.limit
 
     if args.once or args.force:
-        if not is_trading_time() and not args.force:
-            RUNLOG.add("当前非交易时段，仍执行单次扫描（--once）", "warn")
+        # 非交易时段禁止扫描：行情不完整会污染当日 latest.json / 观察记录
+        if not is_trading_time():
+            RUNLOG.add(
+                "非交易时段（仅交易日 09:15–15:00 可扫描），本次跳过；"
+                "当日已有数据保留在页面", "warn")
+            print("非交易时段，跳过扫描。仅交易日 09:15–15:00 执行。")
+            return
         scan(limit=limit)
         return
 
     interval = CFG.get("runtime", {}).get("scan_interval_min", 5)
-    RUNLOG.add(f"常驻扫描启动，间隔 {interval} 分钟，仅交易时段执行", "start")
+    RUNLOG.add(
+        f"常驻扫描启动，间隔 {interval} 分钟，仅交易日 09:15–15:00 执行", "start")
     while True:
         if is_trading_time():
             scan(limit=limit)
