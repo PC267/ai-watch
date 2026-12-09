@@ -429,13 +429,19 @@ if rows:
             return f"{float(v):+.4f}"
         except Exception:
             return d
-    _ic_cs = _fmt_ic(_m.get("cross_sec_ic"), "+0.0495")
-    _ic_vol = _fmt_ic(_m.get("vol_ic"), "+0.6560")
+    _sit = (_m.get("strategy_ic") or {})
+
+    def _ic_of(sid: str) -> str:
+        """按策略取该策略自己的实测 IC（截面優選→截面因子层，其余→各自实测）"""
+        if sid == "cross_sec":
+            return _fmt_ic(_m.get("cross_sec_ic"), "+0.0495")
+        v = _sit.get(sid)
+        return _fmt_ic(v, "-") if v is not None else "-"
+
     if "strategy_id" in df.columns:
-        df["ic"] = df["strategy_id"].map(
-            lambda s: _ic_cs if s == "cross_sec" else _ic_vol)
+        df["ic"] = df["strategy_id"].map(_ic_of)
     else:
-        df["ic"] = _ic_vol
+        df["ic"] = "-"
     cols = ["time", "code", "name", "price", "change_pct", "turnover",
             "strategy", "shape", "score", "cs_score", "final", "ic",
             "pred_vol", "risk_tag", "intraday_strength", "intraday_score",
@@ -490,8 +496,8 @@ if rows:
             ),
             "ic": st.column_config.TextColumn(
                 "实测IC", width="small",
-                help="该信号所属因子层的实测截面 IC。截面優選=截面因子层 IC +0.0495；"
-                     "形态命中组标注波动率层 IC +0.656（风险描述层）"),
+                help="该信号所属策略自己的实测截面 IC（factor_pool.json，150 交易日）。"
+                     "截面優選=截面因子组合 IC +0.0495；各形态策略均为负值（无正向 alpha）。"),
             "pred_vol": st.column_config.NumberColumn(
                 "预期振幅%", format="%.2f", width="small",
                 help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"

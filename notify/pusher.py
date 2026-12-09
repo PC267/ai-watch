@@ -183,9 +183,11 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         receive_id = FEISHU_OPEN_ID
         id_type = "chat_id" if str(receive_id).startswith("oc_") else "open_id"
 
-    _ic = _ic_note(bool(rows) and rows[0].get("strategy_id") == "cross_sec")
-    lines = [f"📊 **{title}**  {time.strftime('%Y-%m-%d %H:%M')}",
-             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条 · {_ic}："]
+    _ic = _ic_note(rows)
+    _head = f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条"
+    if _ic:
+        _head += f" · {_ic}"
+    lines = [f"📊 **{title}**  {time.strftime('%Y-%m-%d %H:%M')}", _head + "："]
     for r in rows:
         chg = r.get("change_pct", 0)
         sign = "+" if chg >= 0 else ""
@@ -246,26 +248,48 @@ def _fmt_ic(v, default: str = "+0.0000") -> str:
         return str(v)
 
 
-def _ic_note(is_cross_sec: bool) -> str:
-    """返回该组对应的实测 IC 标注串"""
-    if is_cross_sec:
-        return (f"实测IC {_fmt_ic(METRICS.get('cross_sec_ic'), '+0.0495')}"
-                f" / ICIR {_fmt_ic(METRICS.get('cross_sec_icir'), '+0.2850')}")
-    return f"实测IC {_fmt_ic(METRICS.get('vol_ic'), '+0.6560')}"
+_STRAT_IC = {}
+
+
+def _strategy_ic(sid: str) -> tuple[str, str]:
+    """取某策略自己的实测 (IC, ICIR)。截面優選用截面因子层，其余用各自实测。"""
+    m = METRICS or {}
+    if sid == "cross_sec":
+        return (_fmt_ic(m.get("cross_sec_ic"), "+0.0495"),
+                _fmt_ic(m.get("cross_sec_icir"), "+0.2850"))
+    s = (m.get("strategy_ic") or {})
+    ic = s.get(sid)
+    icir = s.get(f"{sid}_icir")
+    if ic is None:
+        # 未登记的策略不臆造数字
+        return ("-", "-")
+    return _fmt_ic(ic, "-"), _fmt_ic(icir, "-")
+
+
+def _ic_note(rows: list[dict]) -> str:
+    """表头 IC 标注：单一策略时给出该策略 IC，混合时给出层说明"""
+    sids = {r.get("strategy_id") for r in rows if r.get("strategy_id")}
+    if len(sids) == 1:
+        sid = sids.pop()
+        ic, icir = _strategy_ic(sid)
+        if ic == "-":
+            return ""
+        return f"实测IC {ic} / ICIR {icir}"
+    return ""
 
 
 def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
     """微信纯文本消息（不支持 markdown）"""
-    is_cs = bool(rows) and rows[0].get("strategy_id") == "cross_sec"
-    lines = [f"{title}  {time.strftime('%Y-%m-%d %H:%M')}",
-             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条 · {_ic_note(is_cs)}"]
+    _ic = _ic_note(rows)
+    _head = f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条"
+    if _ic:
+        _head += f" · {_ic}"
+    lines = [f"{title}  {time.strftime('%Y-%m-%d %H:%M')}", _head]
     for r in rows:
         chg = r.get("change_pct", 0)
         sign = "+" if chg >= 0 else ""
         reason = r.get("reason", "") or ""
-        _ri = (_fmt_ic(METRICS.get("cross_sec_ic"), "+0.0495")
-               if r.get("strategy_id") == "cross_sec"
-               else _fmt_ic(METRICS.get("vol_ic"), "+0.6560"))
+        _ri, _ = _strategy_ic(r.get("strategy_id", ""))
         lines.append(
             f"{r.get('code','')} {r.get('name','')} {sign}{chg:.2f}% "
             f"{r.get('strategy','')}"
