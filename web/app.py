@@ -239,15 +239,29 @@ with left:
         </div>""",
         unsafe_allow_html=True,
     )
+_day_badge = ('<span class="aw-badge">当天有效</span>'
+              if st.session_state.get("aw_day_pass") else "")
 with right:
     st.markdown(
         f"""<div class="aw-head" style="justify-content:flex-end; gap:8px">
           <span class="aw-badge">{mode}</span>
           <span class="aw-badge aw-red">● 运行中</span>
           <span class="aw-badge">{data.get('today',{}).get('rounds',0)} 轮</span>
+          {_day_badge}
         </div>""",
         unsafe_allow_html=True,
     )
+    # 退出登录（清除会话与「当天有效」记录）
+    if st.session_state.get("aw_authed"):
+        if st.button("退出登录", key="aw_logout", width="stretch"):
+            try:
+                from engine.web_auth import clear_day_pass
+                clear_day_pass()
+            except Exception:
+                pass
+            st.session_state.pop("aw_authed", None)
+            st.session_state.pop("aw_day_pass", None)
+            st.rerun()
 
 if data is None:
     st.warning("暂无扫描结果。先运行：`python main.py --once`")

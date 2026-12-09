@@ -29,6 +29,8 @@ import time
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(BASE, ".env")
+# 「当天有效」记录：记录最近一次成功登录的日期（YYYY-MM-DD）
+DAY_PASS_PATH = os.path.join(BASE, "results", ".web_auth_day")
 
 try:
     import pyotp
@@ -91,6 +93,40 @@ def _set_env(key: str, value: str, path: str = ENV_PATH) -> None:
 # ==========================================================
 # 口令校验
 # ==========================================================
+def _today() -> str:
+    return time.strftime("%Y-%m-%d")
+
+
+def mark_day_pass() -> None:
+    """记录「当天已通过验证」"""
+    try:
+        os.makedirs(os.path.dirname(DAY_PASS_PATH), exist_ok=True)
+        with open(DAY_PASS_PATH, "w", encoding="utf-8") as f:
+            f.write(_today())
+    except Exception:
+        pass
+
+
+def clear_day_pass() -> None:
+    """清除「当天有效」记录（手动撤销时用）"""
+    try:
+        if os.path.exists(DAY_PASS_PATH):
+            os.remove(DAY_PASS_PATH)
+    except Exception:
+        pass
+
+
+def day_pass_valid() -> bool:
+    """今天是否已通过验证（勾选过「当天有效」）"""
+    try:
+        if not os.path.exists(DAY_PASS_PATH):
+            return False
+        with open(DAY_PASS_PATH, encoding="utf-8") as f:
+            return f.read().strip() == _today()
+    except Exception:
+        return False
+
+
 def auth_enabled() -> bool:
     """是否启用了口令保护"""
     return bool(_env("WEB_TOTP_SECRET") or _env("WEB_PASSWORD"))
@@ -161,6 +197,12 @@ def require_login(st) -> bool:
         return True
 
     if st.session_state.get("aw_authed"):
+        return True
+
+    # 「当天有效」：今天已通过验证则直接放行，无需再输入动态码
+    if day_pass_valid():
+        st.session_state["aw_authed"] = True
+        st.session_state["aw_day_pass"] = True
         return True
 
     # ---- 登录页：暖色系（整页暖底 + 深色文字，不依赖卡片包裹）----
@@ -234,11 +276,15 @@ def require_login(st) -> bool:
         code = st.text_input("一次性验证码", type="password",
                              placeholder="验证器中的 6 位动态码",
                              help="用 Microsoft/Google Authenticator 扫码后输入动态码")
+        day_pass = st.checkbox("当天有效（勾选后今日无需再输入验证码）", value=False)
         ok = st.form_submit_button("登录", width="stretch")
     if ok:
         passed, msg = verify(code, username)
         if passed:
             st.session_state["aw_authed"] = True
+            if day_pass:
+                mark_day_pass()
+                st.session_state["aw_day_pass"] = True
             # 首次登录成功 → 标记已绑定，二维码之后不再显示
             if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
                 _set_env("WEB_TOTP_BOUND", "1")
