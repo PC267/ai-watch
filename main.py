@@ -203,6 +203,7 @@ def scan(limit: int | None = None) -> dict:
         "stats": res["stats"],
         "rows": res["rows"],
         "strategies": st_stats,
+        "metrics": CFG.get("metrics", {}),
         "today": {
             "date": today,
             "processed": state["processed"],

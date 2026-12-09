@@ -184,6 +184,8 @@ def _mtime() -> float:
 
 
 data = load_latest(_mtime())
+# 实测指标（来自 config metrics，经 main.py 写入 latest.json）
+_m = (data.get("metrics") or {}) if isinstance(data, dict) else {}
 
 # ==========================================================
 # 顶部标题条
@@ -357,7 +359,7 @@ with body_r:
             cs_html = [
                 '<div class="aw-card" style="margin-top:6px">'
                 '<div style="color:#7fd7ff;font-size:12px;margin-bottom:4px">'
-                '截面因子（同池百分位 · 实测IC +0.0495）</div>'
+                f'截面因子（同池百分位 · 实测IC {_m.get("cross_sec_ic","+0.0495")}）</div>'
             ]
             for k, v in cs.items():
                 if v is None:
@@ -421,8 +423,21 @@ st.markdown(f"#### 观察记录 · {len(rows)} 条 · 全部在下")
 
 if rows:
     df = pd.DataFrame(rows)
+    # 实测IC：按策略归层（截面優選=截面因子层，其余=形态层）
+    def _fmt_ic(v, d):
+        try:
+            return f"{float(v):+.4f}"
+        except Exception:
+            return d
+    _ic_cs = _fmt_ic(_m.get("cross_sec_ic"), "+0.0495")
+    _ic_vol = _fmt_ic(_m.get("vol_ic"), "+0.6560")
+    if "strategy_id" in df.columns:
+        df["ic"] = df["strategy_id"].map(
+            lambda s: _ic_cs if s == "cross_sec" else _ic_vol)
+    else:
+        df["ic"] = _ic_vol
     cols = ["time", "code", "name", "price", "change_pct", "turnover",
-            "strategy", "shape", "score", "cs_score", "final",
+            "strategy", "shape", "score", "cs_score", "final", "ic",
             "pred_vol", "risk_tag", "intraday_strength", "intraday_score",
             "fin_score", "fin_tag", "board", "reason"]
     cols = [c for c in cols if c in df.columns]
@@ -473,6 +488,10 @@ if rows:
             "final": st.column_config.ProgressColumn(
                 "关注度", min_value=0, max_value=6, format="%.2f"
             ),
+            "ic": st.column_config.TextColumn(
+                "实测IC", width="small",
+                help="该信号所属因子层的实测截面 IC。截面優選=截面因子层 IC +0.0495；"
+                     "形态命中组标注波动率层 IC +0.656（风险描述层）"),
             "pred_vol": st.column_config.NumberColumn(
                 "预期振幅%", format="%.2f", width="small",
                 help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"

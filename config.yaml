@@ -236,3 +236,13 @@ web:
   title: "大牛 · AI盯盘工作台"
   refresh_sec: 3
   page_size: 200
+
+# ---------- 实测指标（回测得出，用于页面展示与推送标注）----------
+metrics:
+  # 截面因子组合的实测 IC / ICIR（见 engine/cross_sec.py、FINAL_BACKTEST.md）
+  cross_sec_ic: +0.0495
+  cross_sec_icir: +0.285
+  # 波动率模型预测次日振幅的实测 IC / ICIR（见 engine/vol_model.py）
+  vol_ic: +0.656
+  vol_icir: +9.87
+

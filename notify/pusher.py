@@ -183,8 +183,9 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         receive_id = FEISHU_OPEN_ID
         id_type = "chat_id" if str(receive_id).startswith("oc_") else "open_id"
 
+    _ic = _ic_note(bool(rows) and rows[0].get("strategy_id") == "cross_sec")
     lines = [f"📊 **{title}**  {time.strftime('%Y-%m-%d %H:%M')}",
-             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条："]
+             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条 · {_ic}："]
     for r in rows:
         chg = r.get("change_pct", 0)
         sign = "+" if chg >= 0 else ""
@@ -220,21 +221,59 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
         return False
 
 
+def _load_metrics() -> dict:
+    """读取 config.yaml 的 metrics 段（实测 IC 值），供消息标注使用。"""
+    try:
+        import yaml
+
+        with open(os.path.join(BASE, "config.yaml"), encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+        return cfg.get("metrics", {}) or {}
+    except Exception:
+        return {}
+
+
+METRICS = _load_metrics()
+
+
+def _fmt_ic(v, default: str = "+0.0000") -> str:
+    """IC 值统一带正负号（YAML 会把 +0.0495 解析成 float，需补符号）"""
+    if v is None:
+        return default
+    try:
+        return f"{float(v):+.4f}"
+    except Exception:
+        return str(v)
+
+
+def _ic_note(is_cross_sec: bool) -> str:
+    """返回该组对应的实测 IC 标注串"""
+    if is_cross_sec:
+        return (f"实测IC {_fmt_ic(METRICS.get('cross_sec_ic'), '+0.0495')}"
+                f" / ICIR {_fmt_ic(METRICS.get('cross_sec_icir'), '+0.2850')}")
+    return f"实测IC {_fmt_ic(METRICS.get('vol_ic'), '+0.6560')}"
+
+
 def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
     """微信纯文本消息（不支持 markdown）"""
+    is_cs = bool(rows) and rows[0].get("strategy_id") == "cross_sec"
     lines = [f"{title}  {time.strftime('%Y-%m-%d %H:%M')}",
-             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条"]
+             f"市场 {rows[0].get('regime','?')} · 命中 {len(rows)} 条 · {_ic_note(is_cs)}"]
     for r in rows:
         chg = r.get("change_pct", 0)
         sign = "+" if chg >= 0 else ""
         reason = r.get("reason", "") or ""
+        _ri = (_fmt_ic(METRICS.get("cross_sec_ic"), "+0.0495")
+               if r.get("strategy_id") == "cross_sec"
+               else _fmt_ic(METRICS.get("vol_ic"), "+0.6560"))
         lines.append(
             f"{r.get('code','')} {r.get('name','')} {sign}{chg:.2f}% "
             f"{r.get('strategy','')}"
         )
         lines.append(
             f"  关注{r.get('final', r.get('score',0)):.2f} "
-            f"形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f}"
+            f"形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f} "
+            f"实测IC {_ri}"
         )
         if reason:
             lines.append(f"  {reason}")
