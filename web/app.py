@@ -307,9 +307,22 @@ with body_r:
             if cur.get("pred_vol") is not None:
                 vc1, vc2 = st.columns(2)
                 vc1.metric("次日预期振幅", f"{cur['pred_vol']:.2f}%",
-                           help="波动率模型预测（IC 0.656 / ICIR 9.87）")
+                           help="波动率模型预测（IC 0.656 / ICIR 9.87）。仅描述风险大小，不预测涨跌方向")
                 vc2.metric("波动风险", f"{cur.get('risk_icon','')} {cur.get('risk_tag','-')}",
                            help="按当日截面分位判定")
+                # ---- 止损宽度提示（风险提示，不参与交易决策）----
+                _pv = float(cur["pred_vol"])
+                _hint = []
+                for _sl in (3, 5, 8, 10):
+                    # 单日振幅若达到该止损幅度，一天内就可能触及
+                    _p = "高" if _pv >= _sl else ("中" if _pv >= _sl * 0.6 else "低")
+                    _hint.append(f"-{_sl}%：{_p}")
+                _warn = "⚠️" if _pv >= 5 else ("▲" if _pv >= 3 else "▽")
+                st.caption(
+                    f"{_warn} 止损被扫风险 · 预期日振幅 {_pv:.2f}%相当幅度上 → "
+                    + "　".join(_hint)
+                    + "　（风险提示，不构成买卖建议）"
+                )
             if cur.get("intraday_score") is not None:
                 ic1, ic2 = st.columns(2)
                 ic1.metric("日内强度", f"{cur['intraday_strength']:+.2f}%",
@@ -460,7 +473,10 @@ if rows:
             "final": st.column_config.ProgressColumn(
                 "关注度", min_value=0, max_value=6, format="%.2f"
             ),
-            "pred_vol": st.column_config.NumberColumn("预期振幅%", format="%.2f", width="small"),
+            "pred_vol": st.column_config.NumberColumn(
+                "预期振幅%", format="%.2f", width="small",
+                help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
+                     "止损设得比它窄，大概率当天就被扫出"),
             "risk_tag": st.column_config.TextColumn("波动", width="small"),
             "intraday_strength": st.column_config.NumberColumn("日内强度%", format="%+.2f", width="small"),
             "intraday_score": st.column_config.NumberColumn("日内分", format="%.2f", width="small"),
