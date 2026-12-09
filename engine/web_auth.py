@@ -163,40 +163,48 @@ def require_login(st) -> bool:
     if st.session_state.get("aw_authed"):
         return True
 
-    # ---- 居中登录卡片（深色终端风，贴合页面整体）----
+    # ---- 登录页：暖色系（整页暖底 + 深色文字，不依赖卡片包裹）----
     st.markdown("""
     <style>
-    /* 登录页白底黑字（覆盖全局深色主题） */
-    .aw-login-wrap{display:flex;justify-content:center;padding-top:8vh}
-    .aw-login-card{width:360px;background:#ffffff;border:1px solid #e2e8f0;
-        border-radius:14px;padding:28px 26px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
-    .aw-login-title{font-size:18px;font-weight:700;color:#0f172a;letter-spacing:.5px;margin-bottom:4px}
-    .aw-login-sub{color:#475569;font-size:12px;margin-bottom:18px}
-    .aw-login-card input{background:#ffffff;border:1px solid #cbd5e1;color:#0f172a}
-    .aw-login-hint{color:#64748b;font-size:11.5px;margin-top:14px;line-height:1.6}
-    /* 覆盖全局深色控件样式 */
-    .aw-login-card label, .aw-login-card p, .aw-login-card span,
-    .aw-login-card div, .aw-login-card h1, .aw-login-card h2,
-    .aw-login-card h3 { color:#0f172a !important; }
-    .aw-login-card [data-testid="stTextInputRootElement"] { background:#fff !important; }
-    .aw-login-card .stTextInput input {
-        background:#fff !important; color:#0f172a !important; border-color:#cbd5e1 !important;
+    /* 整页暖色背景 */
+    .stApp { background: linear-gradient(160deg, #fdf6ec 0%, #fbeee0 55%, #f7e3d0 100%) !important; }
+    /* 登录区容器：暖色卡片，居中、收窄 */
+    .aw-login-wrap{
+        max-width: 420px; margin: 6vh auto 0; padding: 30px 32px 26px;
+        background: #fffaf3; border: 1px solid #efd9bf; border-radius: 16px;
+        box-shadow: 0 10px 34px rgba(180, 120, 60, .12);
     }
-    .aw-login-card .stFormSubmitButton button {
-        background:#0f172a !important; color:#fff !important; border-color:#0f172a !important;
+    .aw-login-title{font-size:19px;font-weight:800;color:#8a4b12;letter-spacing:.5px;margin-bottom:6px}
+    .aw-login-sub{color:#a9744a;font-size:12.5px;margin-bottom:18px}
+    .aw-login-hint{color:#a9744a;font-size:11.5px;margin-top:16px;line-height:1.7}
+    .aw-login-hint code{background:#f6e3ce !important;color:#8a4b12 !important;padding:1px 5px;border-radius:4px}
+
+    /* 输入框：暖白底 + 暖边框 + 深棕字 */
+    .stTextInput input{
+        background:#fffdf9 !important; color:#4a2f18 !important;
+        border:1px solid #e6cdb0 !important;
     }
-    .aw-login-card .stFormSubmitButton button:hover { background:#1e293b !important; }
-    .aw-login-card code { background:#f1f5f9 !important; color:#0f172a !important; }
-    .aw-login-hint code { background:#f1f5f9 !important; color:#0f172a !important; }
-    .aw-login-hint div, .aw-login-hint span { color:#64748b !important; }
-    /* 二维码说明文字 */
-    .aw-login-card [data-testid="stCaptionContainer"] p,
-    .aw-login-card [data-testid="stCaptionContainer"] span { color:#475569 !important; }
+    .stTextInput input::placeholder{ color:#c1a184 !important; }
+    .stTextInput input:focus{ border-color:#e08a35 !important; box-shadow:0 0 0 1px #e08a35 !important; }
+    label, [data-testid="stWidgetLabel"] p{ color:#8a5a2b !important; font-weight:600; }
+
+    /* 登录按钮：暖橙实心 */
+    .stFormSubmitButton button{
+        background: linear-gradient(95deg,#f0932b 0%,#e8622c 100%) !important;
+        color:#fff !important; border:none !important; font-weight:700 !important;
+        box-shadow:0 3px 12px rgba(232,98,44,.28) !important;
+    }
+    .stFormSubmitButton button:hover{ filter:brightness(1.06); }
+    .stFormSubmitButton button p{ color:#fff !important; }
+
+    /* 表单外壳去边框，融入暖色卡片 */
+    [data-testid="stForm"]{ border:none !important; padding:0 !important; background:transparent !important; }
+    .stCaptionContainer p, .stCaptionContainer span{ color:#a9744a !important; }
+    .stCode pre{ background:#f6e3ce !important; color:#6b4523 !important; border:1px solid #efd9bf !important; }
     </style>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="aw-login-wrap"><div class="aw-login-card">',
-                unsafe_allow_html=True)
+    st.markdown('<div class="aw-login-wrap">', unsafe_allow_html=True)
     st.markdown(f'<div class="aw-login-title">🔐 {_APP_NAME}</div>',
                 unsafe_allow_html=True)
     st.markdown('<div class="aw-login-sub">请输入验证器中的一次性动态码登录</div>',
@@ -204,7 +212,7 @@ def require_login(st) -> bool:
 
     if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
         # 仅在首次绑定前显示二维码；成功登录后置 WEB_TOTP_BOUND=1，二维码自动消失
-        st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，输入生成的 6 位动态码完成首次绑定：")
+        st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，输入 6 位动态码完成首次绑定：")
         try:
             import qrcode
             from io import BytesIO
@@ -212,7 +220,7 @@ def require_login(st) -> bool:
             qr = qrcode.QRCode(box_size=6, border=2)
             qr.add_data(uri)
             qr.make(fit=True)
-            img = qr.make_image(fill_color="black", back_color="white")
+            img = qr.make_image(fill_color="#4a2f18", back_color="white")
             buf = BytesIO()
             img.save(buf, format="PNG")
             st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器（仅首次显示）")
@@ -234,19 +242,18 @@ def require_login(st) -> bool:
             # 首次登录成功 → 标记已绑定，二维码之后不再显示
             if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
                 _set_env("WEB_TOTP_BOUND", "1")
-            st.markdown(f'<div style="color:#39d98a;font-size:13px">✅ {msg}</div>',
+            st.markdown(f'<div style="color:#1f9254;font-size:13px;font-weight:600">✅ {msg}</div>',
                         unsafe_allow_html=True)
             time.sleep(0.4)
             st.rerun()
         else:
-            st.markdown(f'<div style="color:#ff6b6b;font-size:13px">❌ {msg}</div>',
+            st.markdown(f'<div style="color:#c0392b;font-size:13px;font-weight:600">❌ {msg}</div>',
                         unsafe_allow_html=True)
 
     st.markdown("""<div class="aw-login-hint">
-        提示：一次性动态码由验证器 App 生成，每 30 秒变化一次。<br>
-        未配置时可在 .env 用 <code>WEB_TOTP_SECRET</code> 启用。
+        提示：动态码由 Microsoft / Google Authenticator 生成，每 30 秒变化一次。
         </div>""", unsafe_allow_html=True)
-    st.markdown('</div></div>', unsafe_allow_html=True)
+    st.markdown('</div>', unsafe_allow_html=True)
     return False
 
 
