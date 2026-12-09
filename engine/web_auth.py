@@ -1,35 +1,42 @@
-"""AI 盯盘 · 简单访问口令（Web 登录保护）
+"""AI 盯盘 · Web 访问口令（TOTP 动态码，兼容 Microsoft/Google Authenticator）
 
-设计参考 DSH 的一次性密码，但更贴合本项目：
-  - 口令存在项目根 .env（不入库）
-  - 两种模式：
-      WEB_PASSWORD       固定口令（长期有效）
-      WEB_OTP            一次性口令（用后即失效，写入 used 记录）
-  - Streamlit 会话级登录（st.session_state），登录后本次会话有效
-  - 未配置任何口令时不拦截（向后兼容）
+参考 streamlit-authenticator 的登录样式，但用轻量 pyotp 实现，
+避免老库与 streamlit 1.68 的兼容问题。
 
-.env 键：
-  WEB_PASSWORD=xxx        # 固定口令（可选）
-  WEB_OTP=xxxxxx          # 一次性口令（可选，用后失效）
-  WEB_AUTH_TITLE=AI盯盘    # 登录页标题（可选）
+口令机制（配置在项目根 .env，不入库）：
+  - WEB_TOTP_SECRET    TOTP 密钥（base32，微软/谷歌验证器扫码后生成 6 位动态码）
+  - WEB_PASSWORD        固定口令（可选兜底）
+  - WEB_USERNAME       登录用户名（可选；默认 admin）
 
-生成一次性口令：
-  .venv/bin/python engine/web_auth.py --gen      # 生成并写入 .env 的 WEB_OTP
-  .venv/bin/python engine/web_auth.py --show     # 查看当前口令配置状态
+登录流程：
+  1. 首次配置：运行 `python engine/web_auth.py --gen` 生成 TOTP secret，
+     打印 otpauth:// 链接，用微软验证器扫码
+  2. 用户访问页面 → 输入用户名 + 验证器里的 6 位动态码 → 登录
+  3. 会话级登录（st.session_state），一次登录本次会话有效
+
+CLI：
+  python engine/web_auth.py --gen      # 生成 TOTP secret + 二维码链接
+  python engine/web_auth.py --show     # 查看当前配置状态
+  python engine/web_auth.py --verify <code>   # 校验一个动态码
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
 import os
-import secrets
-import string
 import sys
 import time
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(BASE, ".env")
-OTP_USED_PATH = os.path.join(BASE, "results", ".web_otp_used")
+
+try:
+    import pyotp
+except ImportError:
+    pyotp = None
+
+_APP_NAME = "AI 盯盘"
+_ISSUER = "ai-watch"
 
 
 # ==========================================================
@@ -56,7 +63,6 @@ def _load_env(path: str = ENV_PATH) -> dict:
 
 
 def _env(key: str, default: str = "") -> str:
-    """环境变量优先，其次 .env"""
     v = os.environ.get(key)
     if v is not None and v != "":
         return v
@@ -64,7 +70,6 @@ def _env(key: str, default: str = "") -> str:
 
 
 def _set_env(key: str, value: str, path: str = ENV_PATH) -> None:
-    """写入/更新 .env 中的某个键（保持其他行不变）"""
     lines: list[str] = []
     found = False
     if os.path.exists(path):
@@ -86,73 +91,68 @@ def _set_env(key: str, value: str, path: str = ENV_PATH) -> None:
 # ==========================================================
 # 口令校验
 # ==========================================================
-def _otp_fingerprint(otp: str) -> str:
-    """一次性口令的指纹（不存明文）"""
-    return hashlib.sha256(otp.encode()).hexdigest()[:32]
-
-
-def _was_otp_used(otp: str) -> bool:
-    """检查该一次性口令是否已被使用（写入已用列表）"""
-    fp = _otp_fingerprint(otp)
-    try:
-        if os.path.exists(OTP_USED_PATH):
-            with open(OTP_USED_PATH, encoding="utf-8") as f:
-                used = {x.strip() for x in f if x.strip()}
-            if fp in used:
-                return True
-        return False
-    except Exception:
-        return False
-
-
-def _mark_otp_used(otp: str) -> None:
-    fp = _otp_fingerprint(otp)
-    try:
-        os.makedirs(os.path.dirname(OTP_USED_PATH), exist_ok=True)
-        with open(OTP_USED_PATH, "a", encoding="utf-8") as f:
-            f.write(fp + "\n")
-    except Exception:
-        pass
-
-
 def auth_enabled() -> bool:
     """是否启用了口令保护"""
-    return bool(_env("WEB_PASSWORD") or _env("WEB_OTP"))
+    return bool(_env("WEB_TOTP_SECRET") or _env("WEB_PASSWORD"))
 
 
-def verify(code: str) -> tuple[bool, str]:
-    """校验口令。返回 (是否通过, 说明)"""
+def _totp() -> pyotp.TOTP | None:
+    secret = _env("WEB_TOTP_SECRET")
+    if not secret or pyotp is None:
+        return None
+    try:
+        return pyotp.TOTP(secret, interval=30)
+    except Exception:
+        return None
+
+
+def verify(code: str, username: str = "") -> tuple[bool, str]:
+    """校验登录。返回 (是否通过, 说明)。
+
+    优先 TOTP 动态码，其次固定口令；用户名可选校验。
+    """
     code = (code or "").strip()
     if not code:
-        return False, "请输入口令"
+        return False, "请输入验证码"
 
+    # 用户名校验（如配置）
+    want_user = _env("WEB_USERNAME", "admin")
+    if username and username.strip() != want_user:
+        return False, "用户名错误"
+
+    # TOTP 动态码
+    t = _totp()
+    if t is not None:
+        if t.verify(code, valid_window=1):   # 允许前后各 1 个时间窗（共 3 个）
+            return True, "动态码通过"
+        # 若未配固定口令，直接拒绝
+        if not _env("WEB_PASSWORD"):
+            return False, "动态码错误或已过期"
+
+    # 固定口令兜底
     pw = _env("WEB_PASSWORD")
     if pw and hmac.compare_digest(code, pw):
         return True, "固定口令通过"
 
-    otp = _env("WEB_OTP")
-    if otp:
-        if _was_otp_used(code):
-            return False, "该一次性口令已使用过，请重新获取"
-        if hmac.compare_digest(code, otp):
-            _mark_otp_used(code)
-            # 用后立即作废（从 .env 移除），下次需重新生成
-            try:
-                _set_env("WEB_OTP", "")
-            except Exception:
-                pass
-            return True, "一次性口令通过（已作废）"
+    return False, "验证码错误"
 
-    return False, "口令错误"
+
+def otp_provisioning_uri() -> str:
+    """生成 otpauth:// 二维码链接（供验证器扫码）"""
+    secret = _env("WEB_TOTP_SECRET")
+    if not secret or pyotp is None:
+        return ""
+    return pyotp.totp.TOTP(secret).provisioning_uri(name=_env("WEB_USERNAME", "admin"),
+                                                     issuer_name=_ISSUER)
 
 
 # ==========================================================
-# Streamlit 登录门
+# Streamlit 登录门（Authenticator 风格登录卡片）
 # ==========================================================
 def require_login(st) -> bool:
-    """Streamlit 登录门。已登录返回 True；未登录渲染登录页并返回 False。
+    """Streamlit 登录门。已登录返回 True；未登录渲染 Authenticator 风格卡片并返回 False。
 
-    用法（在页面最顶部调用一次）：
+    用法（页面顶部调用一次）：
         from engine.web_auth import require_login
         if not require_login(st):
             st.stop()
@@ -163,59 +163,118 @@ def require_login(st) -> bool:
     if st.session_state.get("aw_authed"):
         return True
 
-    title = _env("WEB_AUTH_TITLE", "AI 盯盘")
-    st.markdown(f"### 🔒 {title} · 访问口令")
-    st.caption("本项目为个人研究工具，需口令访问。")
+    # ---- 居中登录卡片（深色终端风，贴合页面整体）----
+    st.markdown("""
+    <style>
+    .aw-login-wrap{display:flex;justify-content:center;padding-top:8vh}
+    .aw-login-card{width:360px;background:#0f1620;border:1px solid #1c2a3a;
+        border-radius:14px;padding:28px 26px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+    .aw-login-title{font-size:18px;font-weight:700;color:#7fd7ff;letter-spacing:.5px;margin-bottom:4px}
+    .aw-login-sub{color:#5b6b7d;font-size:12px;margin-bottom:18px}
+    .aw-login-card input{background:#0b0f14;border:1px solid #1c2a3a;color:#d8e0ea}
+    .aw-login-hint{color:#54677c;font-size:11.5px;margin-top:14px;line-height:1.6}
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown('<div class="aw-login-wrap"><div class="aw-login-card">',
+                unsafe_allow_html=True)
+    st.markdown(f'<div class="aw-login-title">🔐 {_APP_NAME}</div>',
+                unsafe_allow_html=True)
+    st.markdown('<div class="aw-login-sub">请输入验证器中的一次性动态码登录</div>',
+                unsafe_allow_html=True)
+
+    if _env("WEB_TOTP_SECRET"):
+        with st.expander("首次使用？用验证器扫码", expanded=False):
+            st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，然后输入生成的 6 位动态码登录：")
+            try:
+                import qrcode
+                from io import BytesIO
+                uri = otp_provisioning_uri()
+                qr = qrcode.QRCode(box_size=6, border=2)
+                qr.add_data(uri)
+                qr.make(fit=True)
+                img = qr.make_image(fill_color="black", back_color="white")
+                buf = BytesIO()
+                img.save(buf, format="PNG")
+                st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器")
+            except Exception as e:
+                st.caption(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加")
+            st.code(otp_provisioning_uri(), language=None)
+
     with st.form("aw_login", clear_on_submit=False):
-        code = st.text_input("口令", type="password", placeholder="输入访问口令")
-        ok = st.form_submit_button("进入", width="stretch")
+        username = st.text_input("用户名", value=_env("WEB_USERNAME", "admin"),
+                                 placeholder="用户名")
+        code = st.text_input("一次性验证码", type="password",
+                             placeholder="验证器中的 6 位动态码",
+                             help="用 Microsoft/Google Authenticator 扫码后输入动态码")
+        ok = st.form_submit_button("登录", width="stretch")
     if ok:
-        passed, msg = verify(code)
+        passed, msg = verify(code, username)
         if passed:
             st.session_state["aw_authed"] = True
-            st.success(msg)
-            time.sleep(0.3)
+            st.markdown(f'<div style="color:#39d98a;font-size:13px">✅ {msg}</div>',
+                        unsafe_allow_html=True)
+            time.sleep(0.4)
             st.rerun()
         else:
-            st.error(msg)
+            st.markdown(f'<div style="color:#ff6b6b;font-size:13px">❌ {msg}</div>',
+                        unsafe_allow_html=True)
+
+    st.markdown("""<div class="aw-login-hint">
+        提示：一次性动态码由验证器 App 生成，每 30 秒变化一次。<br>
+        未配置时可在 .env 用 <code>WEB_TOTP_SECRET</code> 启用。
+        </div>""", unsafe_allow_html=True)
+    st.markdown('</div></div>', unsafe_allow_html=True)
     return False
 
 
 # ==========================================================
 # CLI
 # ==========================================================
-def _gen_otp(n: int = 8) -> str:
-    alphabet = string.ascii_uppercase.replace("I", "").replace("O", "") + "23456789"
-    return "".join(secrets.choice(alphabet) for _ in range(n))
-
-
 def main() -> None:
     args = sys.argv[1:]
+
     if "--gen" in args:
-        otp = _gen_otp()
-        _set_env("WEB_OTP", otp)
-        # 清理旧的已用记录，保证新口令可用
+        if pyotp is None:
+            print("缺少 pyotp，请先安装：.venv/bin/pip install pyotp")
+            return
+        secret = pyotp.random_base32()
+        _set_env("WEB_TOTP_SECRET", secret)
+        if not _env("WEB_USERNAME"):
+            _set_env("WEB_USERNAME", "admin")
+        uri = otp_provisioning_uri()
+        print("已生成 TOTP 密钥并写入 .env：\n")
+        print(f"  WEB_TOTP_SECRET = {secret}\n")
+        print("请用 Microsoft/Google Authenticator 扫描以下二维码：\n")
         try:
-            if os.path.exists(OTP_USED_PATH):
-                os.remove(OTP_USED_PATH)
-        except Exception:
-            pass
-        print(f"已生成一次性口令并写入 .env：\n\n    {otp}\n")
-        print("该口令登录一次后自动作废，需重新生成。")
-        print("如需长期固定口令，请在 .env 设置 WEB_PASSWORD=你的口令")
+            import qrcode
+            qr = qrcode.QRCode(border=1)
+            qr.add_data(uri)
+            qr.make(fit=True)
+            qr.print_ascii(invert=True)
+        except ImportError:
+            print("（未安装 qrcode，无法显示二维码）")
+        print("\n  或手动添加：")
+        print(f"    {uri}\n")
+        print("登录时输入验证器中的 6 位动态码。")
+        print("如需固定口令兜底，可在 .env 设置 WEB_PASSWORD=你的口令")
+        return
+
+    if "--verify" in args:
+        i = args.index("--verify")
+        code = args[i + 1] if i + 1 < len(args) else ""
+        ok, msg = verify(code)
+        print(f"{'✅' if ok else '❌'} {msg}")
         return
 
     if "--show" in args:
-        pw = _env("WEB_PASSWORD")
-        otp = _env("WEB_OTP")
         print(f"认证状态：{'已启用' if auth_enabled() else '未启用（无口令时不拦截）'}")
-        print(f"  固定口令 WEB_PASSWORD：{'已设置' if pw else '未设置'}")
-        print(f"  一次性口令 WEB_OTP：{'已设置' if otp else '未设置'}")
-        if otp:
-            print(f"    当前值：{otp}")
-        if os.path.exists(OTP_USED_PATH):
-            with open(OTP_USED_PATH, encoding="utf-8") as f:
-                print(f"  已作废一次性口令数：{sum(1 for _ in f)}")
+        print(f"  用户名 WEB_USERNAME：{_env('WEB_USERNAME', 'admin')}")
+        print(f"  TOTP 密钥 WEB_TOTP_SECRET：{'已设置' if _env('WEB_TOTP_SECRET') else '未设置'}")
+        print(f"  固定口令 WEB_PASSWORD：{'已设置' if _env('WEB_PASSWORD') else '未设置'}")
+        if _env("WEB_TOTP_SECRET"):
+            uri = otp_provisioning_uri()
+            print(f"  二维码链接：{uri}")
         return
 
     print(__doc__)

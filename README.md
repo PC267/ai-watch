@@ -167,17 +167,20 @@ python3 -m venv .venv
 
 | 键 | 说明 |
 |---|---|
-| `WEB_PASSWORD` | 固定口令，长期有效（可选） |
-| `WEB_OTP` | 一次性口令，登录一次后自动作废 |
+| `WEB_TOTP_SECRET` | TOTP 密钥（base32），Microsoft/Google Authenticator 扫码绑定 |
+| `WEB_USERNAME` | 登录用户名（默认 admin） |
+| `WEB_PASSWORD` | 可选固定口令兜底 |
 
-**生成一次性口令**：
+**生成并绑定验证器**（Authenticator 风格动态码登录）：
 
 ```bash
-.venv/bin/python engine/web_auth.py --gen
-.venv/bin/python engine/web_auth.py --show   # 查看当前口令状态
+.venv/bin/python engine/web_auth.py --gen      # 生成 TOTP secret + 二维码
+.venv/bin/python engine/web_auth.py --show     # 查看状态与二维码链接
+.venv/bin/python engine/web_auth.py --verify <code>  # 校验一个动态码
 ```
 
-两者都不设置时页面不拦截（向后兼容）。
+登录页可展开二维码直接用 Microsoft/Google Authenticator 扫码；之后输入 6 位动态码登录。
+未配置任何口令时页面不拦截（向后兼容）。
 
 ### systemd 常驻
 
