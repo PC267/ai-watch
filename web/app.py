@@ -38,106 +38,132 @@ st.set_page_config(
 # ==========================================================
 CSS = """
 <style>
-  .stApp { background:#0b0f14; color:#d8e0ea; }
-  section[data-testid="stSidebar"] { background:#0e141b; }
+  /* ===== 暖色系主题（米杏底 + 深棕字 + 琥珀/赤陶点缀）===== */
+  .stApp { background:#fdf8f2; color:#4a3728; }
+  section[data-testid="stSidebar"] { background:#f7eee2; }
+
+  /* 顶部标题条 */
   .aw-head {
       display:flex; align-items:center; gap:14px; padding:10px 16px;
-      background:linear-gradient(90deg,#101821,#0b0f14);
-      border:1px solid #1d2836; border-radius:10px; margin-bottom:10px;
+      background:linear-gradient(90deg,#fff6ea,#fdf1e2);
+      border:1px solid #ecd9c2; border-radius:10px; margin-bottom:10px;
   }
-  .aw-title { font-size:20px; font-weight:700; color:#7fd7ff; letter-spacing:.5px; }
-  .aw-sub { color:#5b6b7d; font-size:12px; }
+  .aw-title { font-size:20px; font-weight:700; color:#b45309; letter-spacing:.5px; }
+  .aw-sub { color:#9a7b5f; font-size:12px; }
   .aw-badge {
-      background:#132234; border:1px solid #1f3a55; color:#63b3ff;
-      border-radius:6px; padding:2px 8px; font-size:12px;
+      background:#fdf0dd; border:1px solid #e8cfae; color:#b45309;
+      border-radius:6px; padding:2px 8px; font-size:12px; font-weight:600;
   }
-  .aw-red { color:#ff6b6b; }
-  .aw-green { color:#39d98a; }
-  .aw-num { font-size:26px; font-weight:800; color:#e8f2ff; }
+  .aw-red { color:#c2410c; }
+  .aw-green { color:#15803d; }
+  .aw-num { font-size:26px; font-weight:800; color:#7c2d12; }
+
+  /* 卡片 */
   .aw-card {
-      background:#0f1620; border:1px solid #1c2a3a; border-radius:10px;
+      background:#fffdf9; border:1px solid #ecd9c2; border-radius:10px;
       padding:10px 12px; margin-bottom:8px;
+      box-shadow:0 1px 3px rgba(180,120,60,.05);
   }
-  /* 选中的观察类型：橙粉渐变高亮（参照报告名称标签风格） */
+  /* 选中的观察类型：暖橙渐变高亮 */
   .aw-card.on {
-      border: 1px solid rgba(255, 255, 255, .35);
-      background: linear-gradient(100deg, #ff8a1e 0%, #ff3d76 52%, #e3005c 100%);
-      box-shadow: 0 4px 18px rgba(255, 45, 120, .30),
-                  0 0 0 1px rgba(255, 255, 255, .18) inset,
-                  0 1px 0 rgba(255, 255, 255, .25) inset;
+      border: 1px solid rgba(255, 255, 255, .45);
+      background: linear-gradient(100deg, #fbbf24 0%, #f97316 52%, #dc2626 100%);
+      box-shadow: 0 4px 18px rgba(234, 88, 12, .28),
+                  0 0 0 1px rgba(255, 255, 255, .25) inset,
+                  0 1px 0 rgba(255, 255, 255, .35) inset;
   }
-  .aw-card.on .aw-card-idx { color:#fff3e0; text-shadow:0 1px 2px rgba(0,0,0,.35); }
-  .aw-card.on .aw-card-name { color:#ffffff; text-shadow:0 1px 3px rgba(0,0,0,.35); }
+  .aw-card.on .aw-card-idx { color:#fffaf0; text-shadow:0 1px 2px rgba(120,50,0,.35); }
+  .aw-card.on .aw-card-name { color:#ffffff; text-shadow:0 1px 3px rgba(120,50,0,.35); }
   .aw-card.on .aw-tag {
-      background:rgba(255,255,255,.22); border-color:rgba(255,255,255,.55); color:#ffffff;
+      background:rgba(255,255,255,.28); border-color:rgba(255,255,255,.65); color:#ffffff;
   }
-  .aw-card.on .aw-desc { color:rgba(255,255,255,.90) !important; }
-  .aw-card.on .aw-done { color:#ffffff; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,.3); }
-  .aw-card-idx { color:#ffb020; font-weight:800; margin-right:6px; }
-  .aw-card-name { color:#eaf3ff; font-weight:700; }
+  .aw-card.on .aw-desc { color:rgba(255,255,255,.95) !important; }
+  .aw-card.on .aw-done { color:#ffffff; font-weight:700; text-shadow:0 1px 2px rgba(120,50,0,.3); }
+
+  .aw-card-idx { color:#d97706; font-weight:800; margin-right:6px; }
+  .aw-card-name { color:#5c3a21; font-weight:700; }
   .aw-tag {
-      background:#1b2f14; border:1px solid #2f5a22; color:#8fe36a;
-      border-radius:5px; padding:0 6px; font-size:11px; margin-left:6px;
+      background:#fef3c7; border:1px solid #fcd34d; color:#92400e;
+      border-radius:5px; padding:0 6px; font-size:11px; margin-left:6px; font-weight:600;
   }
-  .aw-desc { color:#6b7d92; font-size:12px; margin-top:4px; }
-  .aw-done { color:#89f2c1; font-size:12px; }
+  .aw-desc { color:#9a7b5f; font-size:12px; margin-top:4px; }
+  .aw-done { color:#15803d; font-size:12px; }
+
+  /* 漏斗 */
   .aw-funnel {
       display:flex; gap:6px; align-items:center; flex-wrap:wrap;
-      font-size:12px; color:#8aa0b8;
+      font-size:12px; color:#9a7b5f;
   }
-  .aw-funnel b { color:#cfe6ff; }
+  .aw-funnel b { color:#7c2d12; }
+
+  /* 因子条 */
   .aw-factor {
-      background:#0f1620; border:1px solid #1c2a3a; border-radius:8px;
+      background:#fffdf9; border:1px solid #ecd9c2; border-radius:8px;
       padding:6px 8px; margin:3px 0; font-size:12px;
   }
-  .aw-factor .k { color:#7fd7ff; }
-  .aw-factor .v { color:#ffb020; }
+  .aw-factor .k { color:#b45309; }
+  .aw-factor .v { color:#d97706; font-weight:600; }
+
+  /* 运行日志 */
   .aw-log {
-      background:#080c11; border:1px solid #16212d; border-radius:8px;
+      background:#fbf4ea; border:1px solid #ecd9c2; border-radius:8px;
       padding:8px; font-family:ui-monospace,Menlo,monospace; font-size:11.5px;
-      color:#7d93a8; max-height:240px; overflow:auto; line-height:1.6;
+      color:#8a6a4d; max-height:240px; overflow:auto; line-height:1.6;
   }
+
+  /* 信号行 */
   .aw-sig {
       display:grid; grid-template-columns: 52px 86px 1fr 66px 60px 46px;
-      gap:8px; padding:5px 6px; border-bottom:1px solid #131d28;
+      gap:8px; padding:5px 6px; border-bottom:1px solid #f0e2d0;
       font-size:12.5px; align-items:center;
   }
-  .aw-sig:hover { background:#101a24; }
-  .aw-sig .t { color:#5b6b7d; }
-  .aw-sig .c { color:#9fb6cc; }
-  .aw-sig .n { color:#eaf3ff; font-weight:600; }
-  .aw-sig .p { color:#ff6b6b; text-align:right; }
-  .aw-sig .s { color:#ffb020; text-align:right; }
-  div[data-testid="stMetricValue"] { color:#e8f2ff; }
+  .aw-sig:hover { background:#fdf4e8; }
+  .aw-sig .t { color:#a68b71; }
+  .aw-sig .c { color:#7d6a56; }
+  .aw-sig .n { color:#5c3a21; font-weight:600; }
+  .aw-sig .p { color:#c2410c; text-align:right; }
+  .aw-sig .s { color:#b45309; text-align:right; }
 
-  /* --- 深色控件统一 --- */
+  /* 指标 */
+  div[data-testid="stMetricValue"] { color:#7c2d12 !important; }
+  div[data-testid="stMetricLabel"] p { color:#9a7b5f !important; }
+
+  /* --- 控件统一（暖色） --- */
   div[data-baseweb="select"] > div,
   div[data-baseweb="input"] > div,
   .stTextInput input, .stNumberInput input {
-      background:#0f1620 !important; color:#d8e0ea !important;
-      border-color:#1c2a3a !important;
+      background:#fffdf9 !important; color:#4a3728 !important;
+      border-color:#e2cbb0 !important;
   }
-  div[data-baseweb="select"] span, div[data-baseweb="select"] div { color:#d8e0ea !important; }
+  div[data-baseweb="select"] span, div[data-baseweb="select"] div { color:#4a3728 !important; }
   div[data-baseweb="popover"] ul, div[data-baseweb="menu"] {
-      background:#0f1620 !important; color:#d8e0ea !important;
+      background:#fffdf9 !important; color:#4a3728 !important;
   }
-  div[data-baseweb="menu"] li:hover { background:#16232f !important; }
+  div[data-baseweb="menu"] li:hover { background:#fdf0dd !important; }
   .stMultiSelect div[data-baseweb="tag"] {
-      background:#132234 !important; color:#63b3ff !important;
+      background:#fef3c7 !important; color:#92400e !important;
   }
   label, .stMarkdown p, .stCaptionContainer, p, span, div { color:inherit; }
-  .stSlider [data-baseweb="slider"] div[role="slider"] { background:#3b82f6 !important; }
-  .stDataFrame { border:1px solid #1c2a3a; border-radius:8px; }
+  .stSlider [data-baseweb="slider"] div[role="slider"] { background:#ea7317 !important; }
+
+  /* 表格（暖色） */
+  .stDataFrame { border:1px solid #ecd9c2; border-radius:8px; }
   .stDataFrame div[role="columnheader"], .stDataFrame thead tr th {
-      background:#101a24 !important; color:#8aa0b8 !important;
+      background:#f9eddc !important; color:#8a6a4d !important;
   }
-  .stDataFrame tbody tr:nth-child(even) { background:#0d141c !important; }
-  .stDataFrame tbody tr:nth-child(odd) { background:#0b1017 !important; }
-  h1,h2,h3,h4,h5,h6 { color:#cfe6ff !important; }
-  div[data-testid="stMetricLabel"] p { color:#6f8399 !important; }
-  div[data-testid="stMetricValue"] { color:#e8f2ff !important; }
-  hr { border-color:#16212d; }
-  details, .stAlert { background:#0f1620 !important; color:#d8e0ea !important; }
+  .stDataFrame tbody tr:nth-child(even) { background:#fffdf9 !important; }
+  .stDataFrame tbody tr:nth-child(odd) { background:#fdf6ec !important; }
+
+  h1,h2,h3,h4,h5,h6 { color:#7c2d12 !important; }
+  hr { border-color:#f0e2d0; }
+  details, .stAlert { background:#fdf6ec !important; color:#4a3728 !important; }
+  .stFormSubmitButton button {
+      background:linear-gradient(95deg,#f0932b,#e8622c) !important;
+      color:#fff !important; border:none !important; font-weight:700 !important;
+  }
+  .stFormSubmitButton button p { color:#fff !important; }
+  code { background:#f6e3ce !important; color:#8a4b12 !important; }
+
   /* --- 消除顶部空白 --- */
   header[data-testid="stHeader"] {
       display:none !important; height:0 !important; min-height:0 !important;
@@ -156,7 +182,7 @@ CSS = """
   .stAppViewContainer { padding-top:0 !important; }
   .stAppViewBlockContainer { padding-top:0.4rem !important; }
 
-  /* 中长期观察表格：全部居中 */
+  /* 表格居中 */
   div[data-testid="stDataFrame"] [role="gridcell"],
   div[data-testid="stDataFrame"] [role="columnheader"] {
       text-align: center !important;
@@ -283,7 +309,7 @@ with body_l:
               <span class="aw-card-name">{s['name']}</span>
               <span class="aw-tag">{s['tag']}</span>
               <div class="aw-desc">{s['desc']}</div>
-              <div class="aw-desc" style="color:#54677c">{s['rule']}</div>
+              <div class="aw-desc" style="color:#b09274">{s['rule']}</div>
               <div class="aw-done">本轮符合 {s['count']} · 累计处理 {today.get('processed',0):,}</div>
             </div>""",
             unsafe_allow_html=True,
@@ -301,14 +327,14 @@ with body_r:
             cur = rows[0]
             st.markdown(
                 f"""<div class="aw-card on">
-                  <div style="font-size:18px;font-weight:800;color:#eaf3ff">
+                  <div style="font-size:18px;font-weight:800;color:#5c3a21">
                     {cur['name']} <span class="aw-badge">{cur['code']}</span>
                   </div>
                   <div class="aw-desc">价格 {cur['price']} · 涨幅
                     <span class="{'aw-red' if cur['change_pct']>=0 else 'aw-green'}">
                     {cur['change_pct']:+.2f}%</span> · 换手 {cur['turnover']:.2f}%</div>
                   <div class="aw-desc">类型 {cur['strategy']} · 形态 {cur['shape']}</div>
-                  <div class="aw-desc" style="color:#8fa8c0">{cur['reason']}</div>
+                  <div class="aw-desc" style="color:#a68b71">{cur['reason']}</div>
                 </div>""",
                 unsafe_allow_html=True,
             )
@@ -359,8 +385,8 @@ with body_r:
                 html.append(
                     f'<div class="aw-factor"><span class="k">{cn[k]}</span> '
                     f'<span class="v">{v:.1f}/5</span> '
-                    f'<span style="color:#2f4a66">{"█"*bar}{"░"*(10-bar)}</span>'
-                    f'<div style="color:#5b7189;font-size:11px">{tip}</div></div>'
+                    f'<span style="color:#e8d5bd">{"█"*bar}{"░"*(10-bar)}</span>'
+                    f'<div style="color:#b09274;font-size:11px">{tip}</div></div>'
                 )
             cs = {k: cur.get(f"cs_{k}", None) for k in
                   ("low_vol", "low_rsi", "near_ma60", "trend_ok", "shrink", "mid_mom")}
@@ -368,7 +394,7 @@ with body_r:
                      "trend_ok": "长趋势", "shrink": "缩量度", "mid_mom": "中期动量"}
             cs_html = [
                 '<div class="aw-card" style="margin-top:6px">'
-                '<div style="color:#7fd7ff;font-size:12px;margin-bottom:4px">'
+                '<div style="color:#b45309;font-size:12px;margin-bottom:4px">'
                 f'截面因子（同池百分位 · 实测IC {_m.get("cross_sec_ic","+0.0495")}）</div>'
             ]
             for k, v in cs.items():
@@ -376,9 +402,9 @@ with body_r:
                     continue
                 bar = int(round(float(v) / 5 * 10))
                 cs_html.append(
-                    f'<div style="font-size:11.5px;color:#8aa0b8;margin:2px 0">'
-                    f'{cs_cn[k]} <span style="color:#2f4a66">{"█"*bar}{"░"*(10-bar)}</span> '
-                    f'<span style="color:#ffb020">{float(v):.1f}</span></div>'
+                    f'<div style="font-size:11.5px;color:#9a7b5f;margin:2px 0">'
+                    f'{cs_cn[k]} <span style="color:#e8d5bd">{"█"*bar}{"░"*(10-bar)}</span> '
+                    f'<span style="color:#d97706">{float(v):.1f}</span></div>'
                 )
             cs_html.append("</div>")
             st.markdown("".join(html) + "".join(cs_html), unsafe_allow_html=True)
@@ -392,7 +418,7 @@ with body_r:
     st.markdown("#### 运行日志")
     log_lines = data.get("log", [])[-18:]
     log_html = "<br>".join(
-        f'<span style="color:#3f5670">{x.get("t","")}</span> {x.get("msg","")}'
+        f'<span style="color:#b09274">{x.get("t","")}</span> {x.get("msg","")}'
         for x in log_lines
     )
     st.markdown(f'<div class="aw-log">{log_html}</div>', unsafe_allow_html=True)
