@@ -34,8 +34,11 @@ import numpy as np
 import pandas as pd
 import yaml
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
+# 项目根（backtest 的上一级），用于导入 engine/ data/ 与访问 results/ logs/
+BASE = os.path.dirname(HERE)
 sys.path.insert(0, BASE)
+sys.path.insert(0, HERE)   # 同目录脚本互相 import（如 bt_crosssec_oos → bt_crosssec_sweep）
 
 from bt_vol_trade import CACHE as VOLCACHE, fee_buy, fee_sell, INIT_CASH
 from engine.vol_model import FEATURES, load_model, predict

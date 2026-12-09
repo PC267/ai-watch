@@ -1,5 +1,10 @@
 """akshare 财务拉取（透视表格式处理）"""
-import sys; sys.path.insert(0,'.')
+import os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+# 项目根（backtest 的上一级），用于导入 engine/ data/ 与访问 results/ logs/
+BASE = os.path.dirname(HERE)
+sys.path.insert(0, BASE)
+sys.path.insert(0, HERE)   # 同目录脚本互相 import（如 bt_crosssec_oos → bt_crosssec_sweep）
 import akshare as ak
 import pandas as pd
 

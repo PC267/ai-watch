@@ -199,7 +199,7 @@ systemctl status ai-watch-scanner
 | `THREE_DIRECTIONS.md` | 三方向探索记录 |
 | `DIRECTION2_BREAKTHROUGH.md` | 日内因子（已证伪） |
 | `TONGDADIN.md` | 通达信接入测试记录 |
-| `bt_*.py` | 交易规则回测脚本（见第九节，五次证伪） |
+| `backtest/` | 全部回测脚本目录（见第九节，五次证伪） |
 
 ---
 
@@ -269,12 +269,26 @@ systemctl status ai-watch-scanner
 
 | 脚本 | 内容 |
 |---|---|
-| `bt_crosssec_trade.py` | 截面優選 + 用户指定规则（首次回测） |
-| `bt_crosssec_sweep.py` | 六组止盈止损/持有期参数扫描 |
-| `bt_crosssec_oos.py` | 内样本选参 → 样本外验证（过拟合证据） |
-| `bt_vol_trade.py` | 波动率过滤 / 动态止损 |
-| `bt_vol_position.py` | 波动率动态仓位 |
-| `bt_highvol_trade.py` | 高位高波动池 + 多仓分散 |
+| `backtest/bt_crosssec_trade.py` | 截面優選 + 用户指定规则（首次回测） |
+| `backtest/bt_crosssec_sweep.py` | 六组止盈止损/持有期参数扫描 |
+| `backtest/bt_crosssec_oos.py` | 内样本选参 → 样本外验证（过拟合证据） |
+| `backtest/bt_vol_trade.py` | 波动率过滤 / 动态止损 |
+| `backtest/bt_vol_position.py` | 波动率动态仓位 |
+| `backtest/bt_highvol_trade.py` | 高位高波动池 + 多仓分散 |
+| `backtest/bt_ic_predvol_trade.py` | IC/ICIR 准入 + pred_vol 排序（支持 `--sl` 止损） |
+| `backtest/bt_zero_pattern.py` | 0/1/0 模式置信度检验 |
+| `backtest/calc_strategy_ic.py` | 各策略 IC/ICIR 计算（支持 `--hs300`） |
+
+**运行方式**（全部回测脚本已移入 `backtest/`，从项目根调用）：
+
+```bash
+cd /vol1/1000/docker/ai-watch
+.venv/bin/python backtest/bt_ic_predvol_trade.py --sl 10     # 10% 止损回测
+.venv/bin/python backtest/bt_crosssec_oos.py                 # 样本外验证
+.venv/bin/python backtest/calc_strategy_ic.py --hs300         # 重算沪深300 IC
+```
+
+脚本内 `BASE` 指向项目根，`results/`、`logs/` 产物仍落在项目根目录不变。
 
 ---
 
