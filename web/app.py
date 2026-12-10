@@ -727,13 +727,12 @@ try:
             st.warning("无匹配记录")
         else:
             _hdf = pd.DataFrame(_recs)
-            _hcols = ["date", "time", "code", "name", "change_pct", "strategy",
+            _hcols = ["date", "code", "name", "change_pct", "strategy",
                       "score", "cs_score", "final", "pred_vol", "reason"]
             _hcols = [c for c in _hcols if c in _hdf.columns]
             st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
             _hist_defs = {
                 "date":       {"header": "日期", "width": 105},
-                "time":       {"header": "时间", "width": 100},
                 "code":       {"header": "代码", "width": 85},
                 "name":       {"header": "名称", "width": 95},
                 "change_pct": {"header": "涨幅%", "fmt": "%.2f", "width": 80},
@@ -744,7 +743,7 @@ try:
                 "pred_vol":   {"header": "预期振幅%", "fmt": "%.2f", "width": 105},
                 "reason":     {"header": "观察依据"},
             }
-            _aggrid(_hdf[_hcols].sort_values(["date", "time"], ascending=False),
+            _aggrid(_hdf[_hcols].sort_values("date", ascending=False),
                     _hist_defs, height=340, key="grid_hist", left_cols=("reason",))
 except Exception as _he:
     st.caption(f"历史观察记录暂不可用：{_he}")
