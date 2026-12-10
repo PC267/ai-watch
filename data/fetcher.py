@@ -99,7 +99,9 @@ def _get_conn(cfg: dict | None = None) -> sqlite3.Connection:
                        updated REAL
                    )"""
             )
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_code ON kline(code)")
+            # 不再建 idx_code：主键 (code,date) 的自动索引已能覆盖
+            # `WHERE code IN (...)` 与 `WHERE code=? ORDER BY date`，
+            # 额外索引白占 41MB 并拖慢写入（已实测并删除）。
             conn.commit()
             _DB_INITED = True
     return conn

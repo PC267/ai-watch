@@ -32,6 +32,8 @@ def add_ma(df: pd.DataFrame, periods=(5, 10, 20, 30, 60, 120)) -> pd.DataFrame:
 _IND_CACHE: dict[tuple, pd.DataFrame] = {}
 _IND_CACHE_MAX = 4000
 _IND_DISK_DIR = None  # 延迟初始化
+_IND_KEEP_DAYS = 2     # 磁盘缓存只保留最近 N 个交易日（key 含日期，跨日即失效）
+_IND_PRUNED = False    # 每进程只清理一次
 
 
 def _ind_disk_dir() -> str:
@@ -42,6 +44,57 @@ def _ind_disk_dir() -> str:
         _IND_DISK_DIR = os.path.join(base, "results", "ind_cache")
         os.makedirs(_IND_DISK_DIR, exist_ok=True)
     return _IND_DISK_DIR
+
+
+def prune_ind_cache(keep_days: int = _IND_KEEP_DAYS, force: bool = False) -> int:
+    """清理磁盘指标缓存：只保留最近 keep_days 个交易日对应的 parquet。
+
+    缓存 key 形如 `代码|YYYY-MM-DD|行数`，key 里带日期，所以跨日的缓存永远不会
+    再被命中 —— 不清理就是纯占空间（实测曾累积 4978 个 / 625MB）。
+
+    返回删除的文件数。每进程默认只跑一次；force=True 强制重跑。
+    """
+    global _IND_PRUNED
+    import os
+    if _IND_PRUNED and not force:
+        return 0
+    _IND_PRUNED = True
+    d = _ind_disk_dir()
+    try:
+        files = [f for f in os.listdir(d) if f.endswith(".parquet")]
+    except Exception:
+        return 0
+    if not files:
+        return 0
+
+    # 从文件名解析日期：{code}_{YYYY-MM-DD}_{rows}.parquet
+    dated: dict[str, list[str]] = {}
+    for f in files:
+        parts = f.rsplit(".", 1)[0].split("_")
+        if len(parts) >= 3:
+            dated.setdefault(parts[1], []).append(f)
+        else:
+            dated.setdefault("", []).append(f)   # 无日期的一并清掉
+
+    keep = set(sorted(k for k in dated if k)[-keep_days:]) if dated else set()
+    removed = 0
+    for date_key, names in dated.items():
+        if date_key in keep:
+            continue
+        for f in names:
+            try:
+                os.remove(os.path.join(d, f))
+                removed += 1
+            except Exception:
+                pass
+    if removed:
+        try:
+            import logging
+            logging.getLogger(__name__).info(
+                f"prune_ind_cache: 保留 {sorted(keep)}，删除 {removed} 个过期 parquet")
+        except Exception:
+            pass
+    return removed
 
 
 def _disk_path(key: str) -> str:
@@ -73,6 +126,7 @@ def add_indicators(df: pd.DataFrame, cache_key: str | None = None) -> pd.DataFra
         if len(_IND_CACHE) > _IND_CACHE_MAX:
             _IND_CACHE.clear()
         _IND_CACHE[cache_key] = out.copy()
+        prune_ind_cache()          # 首次写入时清掉过期日期，避免无限膨胀
         try:
             out.to_parquet(_disk_path(cache_key))
         except Exception:
