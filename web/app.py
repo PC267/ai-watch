@@ -445,7 +445,7 @@ with body_r:
 _C = "center"
 
 # ==========================================================
-# AgGrid 通用渲染（保留排序 / 搜索 / 筛选 / 下载等交互）
+# AgGrid 通用渲染（仅保留点表头排序 + 自动列宽）
 # ==========================================================
 from st_aggrid import AgGrid, GridOptionsBuilder, JsCode  # noqa: E402
 
@@ -482,13 +482,13 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
     """
     gb = GridOptionsBuilder.from_dataframe(df)
 
-    # 默认列参数：可排序、可筛选、可调整宽度、可自适应
+    # 默认列参数：只保留排序；关闭筛选、拖拽列宽、列分组等交互
     gb.configure_default_column(
         sortable=True,
-        filter=True,
-        resizable=True,
+        filter=False,
+        resizable=False,
         editable=False,
-        groupable=True,
+        groupable=False,
     )
 
     for col in df.columns:
@@ -500,35 +500,34 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
             "headerClass": "aw-hdr-left" if is_left else "aw-hdr-center",
             "cellClass": "aw-cell-left" if is_left else "aw-cell-center",
             "sortable": True,
-            "filter": True,
-            "resizable": True,
+            "filter": False,
+            "resizable": False,
+            # 自动列宽：按本列内容与表头文字自适应，minWidth 兜底防止过窄
+            "autoSize": True,
+            "minWidth": d.get("minWidth", 70 if not is_left else 240),
         }
         # ag-grid 的 valueFormatter 必须是可执行 JS；用 JsCode 包装（需 allow_unsafe_jscode）
         if d.get("fmt"):
             opts["valueFormatter"] = JsCode(_js_fmt(d["fmt"]))
-        if d.get("width"):
-            opts["width"] = d["width"]
-        if d.get("minWidth"):
-            opts["minWidth"] = d["minWidth"]
         if is_left:
-            opts["flex"] = 1
-            opts["minWidth"] = d.get("minWidth", 260)
             opts["wrapText"] = True
             opts["autoHeight"] = True
         if d.get("help"):
             opts["headerTooltip"] = d["help"]
         gb.configure_column(col, **opts)
 
-    # 首列固定，横向滚动时不丢代码/时间
-    if len(df.columns):
-        try:
-            gb.configure_column(df.columns[0], pinned="left")
-        except Exception:
-            pass
-
     grid_options = gb.build()
-    grid_options["suppressMovableColumns"] = False
-    grid_options["rowSelection"] = "single"
+    # 关闭所有列菜单/筛选入口，仅留表头点击排序
+    grid_options.pop("floatingFilter", None)
+    grid_options["suppressMovableColumns"] = True
+    grid_options["rowSelection"] = None
+    # 内容变动后按内容重新计算列宽（自动列宽生效的关键）
+    grid_options["onFirstDataRendered"] = JsCode(
+        "function(p){ p.api.autoSizeAllColumns(false); }"
+    )
+    grid_options["onGridSizeChanged"] = JsCode(
+        "function(p){ p.api.autoSizeAllColumns(false); }"
+    )
 
     custom_css = {
         ".ag-header-cell-label": {"justify-content": "center"},
@@ -536,6 +535,9 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
         ".ag-cell": {"display": "flex", "align-items": "center"},
         ".aw-cell-center": {"justify-content": "center"},
         ".aw-cell-left": {"justify-content": "flex-start"},
+        ".ag-header-cell-menu-button": {"display": "none"},
+        ".ag-header-cell-filter-button": {"display": "none"},
+        ".ag-floating-filter": {"display": "none"},
     }
 
     return AgGrid(
@@ -543,15 +545,45 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
         gridOptions=grid_options,
         height=height,
         theme="streamlit",
-        # 仅启用 valueFormatter 这一处本地构造的 JsCode，不接受外部输入
+        # 仅启用 valueFormatter / autoSize 这两处本地构造的 JsCode，不接受外部输入
         allow_unsafe_jscode=True,
         update_mode="NO_UPDATE",
         data_return_mode="FILTERED_AND_SORTED",
-        show_search=True,
-        show_download_button=True,
+        show_search=False,
+        show_download_button=False,
         custom_css=custom_css,
         key=key,
     )
+
+# ==========================================================
+# 实测IC / ICIR（观察记录与历史观察记录共用）
+# 门槛取自沪深300成分股实测：IC>=0.0127 且 ICIR>=0.0893 双达标才展示
+# ==========================================================
+_sit = (_m.get("strategy_ic") or {})
+
+
+def _ic_pair(sid: str) -> tuple[str, str]:
+    """按策略取 (IC, ICIR)。双达标返回数值，否则 "-"。"""
+    if sid == "cross_sec":
+        ic_raw, icir_raw = _m.get("cross_sec_ic"), _m.get("cross_sec_icir")
+    else:
+        ic_raw, icir_raw = _sit.get(sid), _sit.get(f"{sid}_icir")
+    try:
+        ic_f, icir_f = float(ic_raw), float(icir_raw)
+    except (TypeError, ValueError):
+        return "-", "-"
+    if ic_f >= 0.0127 and icir_f >= 0.0893:
+        return f"{ic_f:+.4f}", f"{icir_f:+.4f}"
+    return "-", "-"
+
+
+def _ic_of(sid: str) -> str:
+    return _ic_pair(sid)[0]
+
+
+def _icir_of(sid: str) -> str:
+    return _ic_pair(sid)[1]
+
 
 st.markdown("---")
 st.markdown("#### 中长期观察（月线级 · 反向买弱 + 财务成长）")
@@ -588,34 +620,6 @@ st.markdown(f"#### 观察记录 · {len(rows)} 条 · 全部在下")
 
 if rows:
     df = pd.DataFrame(rows)
-    # 实测IC：按策略归层（截面優選=截面因子层，其余=形态层）
-    def _fmt_ic(v, d):
-        try:
-            return f"{float(v):+.4f}"
-        except Exception:
-            return d
-    _sit = (_m.get("strategy_ic") or {})
-
-    def _ic_pair(sid: str) -> tuple[str, str]:
-        """按策略取 (IC, ICIR)。仅当 IC>=0.0127 且 ICIR>=0.0893 双达标时返回数值，否则 "-"。"""
-        if sid == "cross_sec":
-            ic_raw, icir_raw = _m.get("cross_sec_ic"), _m.get("cross_sec_icir")
-        else:
-            ic_raw, icir_raw = _sit.get(sid), _sit.get(f"{sid}_icir")
-        try:
-            ic_f, icir_f = float(ic_raw), float(icir_raw)
-        except (TypeError, ValueError):
-            return "-", "-"
-        if ic_f >= 0.0127 and icir_f >= 0.0893:      # 沪深300实测值定门槛
-            return f"{ic_f:+.4f}", f"{icir_f:+.4f}"
-        return "-", "-"
-
-    def _ic_of(sid: str) -> str:
-        return _ic_pair(sid)[0]
-
-    def _icir_of(sid: str) -> str:
-        return _ic_pair(sid)[1]
-
     if "strategy_id" in df.columns:
         df["ic"] = df["strategy_id"].map(_ic_of)
         df["icir"] = df["strategy_id"].map(_icir_of)
@@ -656,7 +660,7 @@ if rows:
         view = view[mask]
 
     _obs_defs = {
-        "time":        {"header": "时间", "width": 95},
+        "time":        {"header": "日期", "width": 95},
         "code":        {"header": "代码", "width": 85},
         "name":        {"header": "名称", "width": 95},
         "price":       {"header": "价格", "fmt": "%.2f", "width": 80},
@@ -727,8 +731,16 @@ try:
             st.warning("无匹配记录")
         else:
             _hdf = pd.DataFrame(_recs)
+            # 实测IC / ICIR：与观察记录同一套口径（按策略 ID 归层，双达标才显示数值）
+            _hsid = _hdf["strategy_id"] if "strategy_id" in _hdf.columns else None
+            if _hsid is not None:
+                _hdf["ic"] = _hsid.map(_ic_of)
+                _hdf["icir"] = _hsid.map(_icir_of)
+            else:
+                _hdf["ic"] = "-"
+                _hdf["icir"] = "-"
             _hcols = ["date", "code", "name", "change_pct", "strategy",
-                      "score", "cs_score", "final", "pred_vol", "reason"]
+                      "score", "cs_score", "final", "ic", "icir", "pred_vol", "reason"]
             _hcols = [c for c in _hcols if c in _hdf.columns]
             st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
             _hist_defs = {
@@ -740,6 +752,12 @@ try:
                 "score":      {"header": "形态强度", "fmt": "%.2f", "width": 95},
                 "cs_score":   {"header": "截面位", "fmt": "%.2f", "width": 85},
                 "final":      {"header": "关注度", "fmt": "%.2f", "width": 85},
+                "ic":         {"header": "实测IC>=0.0127", "width": 120,
+                               "help": "该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
+                                       "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"},
+                "icir":       {"header": "ICIR>=0.0893", "width": 120,
+                               "help": "该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
+                                       "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"},
                 "pred_vol":   {"header": "预期振幅%", "fmt": "%.2f", "width": 105},
                 "reason":     {"header": "观察依据"},
             }
