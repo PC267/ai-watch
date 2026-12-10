@@ -94,7 +94,7 @@ def s_n_reversal(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     if not (price > tma and trend_slope > -0.5):
         return None
 
-    # 条件2：近期有回调（近 3~10 日中最高点回撤 3%~max）
+    # 条件2：近期有回调（近 10 日最高点回撤 2% ~ max_pullback_pct+8，默认 2~15）
     hi_arr = co.get("high")
     recent_high = float(np.nanmax(hi_arr[-10:])) if hi_arr is not None and len(hi_arr) >= 10 else 0.0
     if recent_high <= 0:
@@ -108,7 +108,9 @@ def s_n_reversal(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     touch = abs(price - pma) / pma * 100
     near_ma = touch <= p.get("touch_pct", 2.5) + 1.5
 
-    # 条件4：回调缩量
+    # 条件4：回调量能受限（实际阈值为 vol_shrink + 0.5，默认 1.35）
+    # 回测：直接取 vol_shrink(0.85) 会使信号量归零（100只×200日 从 355 条降到 0），
+    # 故 +0.5 容差属必要宽松，语义是"下跌不放量"而非"缩量"。配置名保留以兼容。
     vr = _last(co, "vol_ratio", 1.0)
     vol_shrink = vr <= p.get("vol_shrink", 0.85) + 0.5
 
@@ -152,8 +154,9 @@ def s_double_peak(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     hi_arr = co.get("high")
     if hi_arr is None or len(hi_arr) < lb + 1:
         return None
+    # 左峰窗口全 NaN（停牌/数据缺失）时 nanmax 返回 nan，`nan <= 0` 为 False 会穿透
     left_peak = float(np.nanmax(hi_arr[-(lb + 1):-1]))
-    if left_peak <= 0:
+    if not np.isfinite(left_peak) or left_peak <= 0:
         return None
 
     # 量能倍数
@@ -170,7 +173,10 @@ def s_double_peak(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
         return None
 
     # 昨日尚未突破（今日才是过峰动作），允许 1~2 日在峰上
+    # prev_c 缺失时 _at 返回 0.0，`0 < x` 恒 True → 恒判为 fresh，会导致连续多日重复出信号
     prev_c = _at(co, "close", -2)
+    if not np.isfinite(prev_c) or prev_c <= 0:
+        return None
     fresh = prev_c < left_peak * 1.002
     if not fresh and _at(co, "high", -3) > left_peak * 1.01:
         return None
@@ -256,8 +262,11 @@ def s_box_break(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     box_hi = hi_arr[-(bd + 1):-1]
     box_lo = lo_arr[-(bd + 1):-1]
     box_cl = cl_arr[-(bd + 1):-1]
+    # 箱体窗口全 NaN 时 nanmax/nanmin 返回 nan，`nan <= 0` 为 False 会穿透
     box_high = float(np.nanmax(box_hi))
     box_low = float(np.nanmin(box_lo))
+    if not (np.isfinite(box_high) and np.isfinite(box_low)):
+        return None
     if box_low <= 0 or box_high <= 0:
         return None
     rng = (box_high - box_low) / box_low * 100
@@ -278,7 +287,10 @@ def s_box_break(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
         return None
 
     # 今日才出箱（2 日内），避免重复触发
+    # prev_c 缺失时 _at 返回 0.0，`0 >= x` 恒 False → 不拦截，同样会重复触发
     prev_c = _at(co, "close", -2)
+    if not np.isfinite(prev_c) or prev_c <= 0:
+        return None
     if prev_c >= box_high * 1.005:
         return None
 
@@ -455,10 +467,15 @@ def confirm_signal(row: dict, co: dict, mode: str = "default",
         return False, ""
 
     pos = (c - lo) / (h - lo)          # 收盘在日内区间的位置
+    # 量能缺失不能当成"中性值 1.0"放行（default 模式 vr<0.95、pullback 模式 vr>1.6 都会失效）
     vol_arr = co.get("volume")
     if vol_arr is not None and len(vol_arr) >= 6:
         base = float(np.nanmean(vol_arr[-6:-1]))
-        vr = v / base if base > 0 else 1.0
+        if not np.isfinite(base) or base <= 0 or not np.isfinite(v):
+            return False, "量能缺失"
+        vr = v / base
+        if not np.isfinite(vr):
+            return False, "量能缺失"
     else:
         vr = _last(co, "vol_ratio", 1.0)
 
