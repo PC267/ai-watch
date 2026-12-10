@@ -48,6 +48,18 @@ def _at(cols: dict, name: str, i: int, d=0.0) -> float:
     return _n(arr[i], d)
 
 
+def _last_raw(cols: dict, name: str):
+    """取列末值原始 float；列缺失返回 None，值为 NaN 时原样返回 NaN。
+    用于必须区分「数据缺失」与「合法默认值」的校验点。"""
+    arr = cols.get(name)
+    if arr is None or len(arr) == 0:
+        return None
+    try:
+        return float(arr[-1])
+    except Exception:
+        return None
+
+
 def _n(x, d=0.0) -> float:
     """强制转成 Python 标量 float（pandas3 下 Series/array 也能安全取值）"""
     try:
@@ -87,7 +99,7 @@ def s_n_reversal(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     recent_high = float(np.nanmax(hi_arr[-10:])) if hi_arr is not None and len(hi_arr) >= 10 else 0.0
     if recent_high <= 0:
         return None
-    pullback = (recent_high - c) / recent_high * 100
+    pullback = (recent_high - price) / recent_high * 100   # 与 touch 统一用 price（实时/收盘一致）
     max_pb = p.get("max_pullback_pct", 7.0)
     if not (2.0 <= pullback <= max_pb + 8):
         return None
@@ -347,9 +359,13 @@ def s_duck_head(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     if not (m5_up and above):
         return None
 
-    # --- 5) MACD 在零轴上方附近（回踩不破，趋势还在） ---
+    # --- 5) MACD 在零轴附近上方（回踩不破，趋势还在） ---
+    # 原代码只取了 dif/macd 从未使用，条件形同虚设；此处补上实现。
     dif = _n(last.get("dif"))
-    macd = _n(last.get("macd"))
+    if "dif" in ind.columns:
+        dif_floor = p.get("macd_dif_floor", -1e9)   # 默认不拦截，配置后才生效
+        if not np.isfinite(dif) or dif < dif_floor:
+            return None
 
     gap = abs(m5_now - ma10) / max(price, 1) * 100
     if m5_now > ma10 and m5_up and gap < 1.5:
@@ -390,7 +406,6 @@ def s_strong_trend(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
             return None
 
     # 均线上行
-    s5 = _n(ind["ma5"].pct_change(p.get("min_slope_days", 5)).iloc[-1]) if "ma5" in ind else 0
     s20 = _n(last.get("ma20_slope"))
     s60 = _n(last.get("ma60_slope"))
     if s60 < -0.2:
@@ -413,7 +428,8 @@ def s_strong_trend(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
 # ==========================================================
 # 信号确认过滤器（形态命中后的二次确认，量化核心）
 # ==========================================================
-def confirm_signal(row: dict, co: dict, mode: str = "default") -> tuple[bool, str]:
+def confirm_signal(row: dict, co: dict, mode: str = "default",
+                   min_pos: float | None = None) -> tuple[bool, str]:
     """形态命中后的买盘确认。
 
     mode:
@@ -433,6 +449,7 @@ def confirm_signal(row: dict, co: dict, mode: str = "default") -> tuple[bool, st
     lo = _last(co, "low")
     v = _last(co, "volume")
     chg = _n(row.get("change_pct"), _last(co, "pct"))
+    prev_c = _at(co, "close", -2)
 
     if c <= 0 or h <= lo:
         return False, ""
@@ -446,15 +463,18 @@ def confirm_signal(row: dict, co: dict, mode: str = "default") -> tuple[bool, st
         vr = _last(co, "vol_ratio", 1.0)
 
     if mode == "reversal":
-        # 超跌反转：允许收阴，但收盘不能贴近日内最低。
-        # 实测（400只×400日）：核心在 RSI，承接门槛过严会把样本砍到不足百条，
-        # 故仅要求 pos>=0.20（非最弱收盘），主力过滤交给 RSI≤35。
-        if pos < 0.20:
+        # 超跌反转：允许收阴，但要求真实的日内承接。
+        # 承接门槛 pos>=0.35：原 0.20 形同虚设（收在日内 25% 位的单边下跌票也能过）。
+        # 右侧确认：收盘不低于昨收的 right_confirm_ratio 倍（默认 0.98，容忍小幅低收）。
+        need_pos = 0.35 if min_pos is None else _n(min_pos, 0.35)
+        if pos < need_pos:
             return False, "无承接"
         if vr > 4.0:
             return False, "放巨量出货"
         if chg < -9.5 or chg > 0.0:
             return False, "涨幅越界"
+        if prev_c > 0 and c < prev_c * 0.98:
+            return False, "收盘续破"
         return True, f"承接{pos*100:.0f}%位·量比{vr:.1f}"
 
     if mode == "pullback":
@@ -498,26 +518,39 @@ def s_oversold_reversal(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
         return None
 
     # 条件2：未深度破位（不低于 MA60 的 80%）
+    # ma60 缺失/NaN（次新股、上市<60日）时直接不出信号：破位保护不能静默失效
     ma60 = _last(co, "ma60")
-    if ma60 > 0 and price < ma60 * p.get("break_ma60_ratio", 0.80):
+    if not np.isfinite(ma60) or ma60 <= 0:
+        return None
+    if price < ma60 * p.get("break_ma60_ratio", 0.80):
         return None
 
     # 条件3：流动性仍在（当日量 / 近5日均量 ≥ 0.8）
+    # NaN 会穿透比较（NaN<x 恒为 False），必须显式拦截
     vol = co.get("volume")
     if vol is None or len(vol) < 6:
         return None
     base = float(np.nanmean(vol[-6:-1]))
-    if base <= 0:
+    if not np.isfinite(base) or base <= 0:
         return None
-    vr = float(vol[-1]) / base
-    if vr < p.get("min_vol_ratio", 0.8):
+    today_vol = float(vol[-1])
+    if not np.isfinite(today_vol):
+        return None
+    vr = today_vol / base
+    if not np.isfinite(vr) or vr < p.get("min_vol_ratio", 0.8):
         return None
 
     # 条件4：超跌程度确认（RSI 偏低，且近20日有回撤）
-    rsi = _last(co, "rsi14", 50)
-    ret20 = _last(co, "ret20", 0)
-    if rsi > p.get("max_rsi", 45.0):
+    rsi_raw = _last_raw(co, "rsi14")
+    ret20_raw = _last_raw(co, "ret20")
+    if rsi_raw is None or not np.isfinite(rsi_raw):
+        return None                       # RSI 数据缺失：无从判断超跌，不出信号
+    rsi = rsi_raw
+    if rsi > p.get("max_rsi", 35.0):
         return None
+    if ret20_raw is None or not np.isfinite(ret20_raw):
+        return None                       # 20日涨幅数据缺失：不出信号
+    ret20 = ret20_raw
     if ret20 > p.get("max_ret20", 0.0):
         return None
 
@@ -530,7 +563,7 @@ def s_oversold_reversal(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
     depth = (ma60 / price - 1) * 100 if ma60 > 0 and price > 0 else 0
     return {
         "id": "oversold_reversal",
-        "reason": f"超跌{chg:.1f}%·RSI{rsi:.0f}·量能{vr:.1f}·距MA60{depth:.0f}%",
+        "reason": f"超跌{chg:.1f}%·RSI{rsi:.0f}·量能{vr:.1f}·低于MA60 {depth:.0f}%",
         "shape": "0/1/2",
         "extra": {"chg": round(chg, 2), "rsi": round(rsi, 1),
                   "vol_ratio": round(vr, 2), "depth": round(depth, 2)},
@@ -559,14 +592,18 @@ def s_shrink_pullback(row: dict, ind: pd.DataFrame, p: dict) -> dict | None:
         return None
 
     # 条件2：缩量（当日量 / 20日均量 ≤ 1.5）—— 洗盘而非出货
+    # NaN 会穿透 `NaN > 1.5 == False`，必须显式拦截
     vol = co.get("volume")
     if vol is None or len(vol) < 21:
         return None
     base20 = float(np.nanmean(vol[-21:-1]))
-    if base20 <= 0:
+    if not np.isfinite(base20) or base20 <= 0:
         return None
-    vr20 = float(vol[-1]) / base20
-    if vr20 > p.get("vol_ratio_20d_max", 1.5):
+    today_vol = float(vol[-1])
+    if not np.isfinite(today_vol):
+        return None
+    vr20 = today_vol / base20
+    if not np.isfinite(vr20) or vr20 > p.get("vol_ratio_20d_max", 1.5):
         return None
 
     # 条件3：回踩幅度适中（相对 MA20 在 -2% ~ 8%）
@@ -636,7 +673,8 @@ def run_strategies(row: dict, ind: pd.DataFrame, strategies: list[dict],
         if require_confirm:
             mode = STRATEGY_CONFIRM_MODE.get(st["id"], "default")
             if mode != "default":
-                ok, note = confirm_signal(row, co, mode)
+                _p = st.get("params", {}) or {}
+                ok, note = confirm_signal(row, co, mode, _p.get("min_pos"))
                 if not ok:
                     continue
                 r["confirm"] = note

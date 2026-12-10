@@ -123,6 +123,7 @@ strategies:
       pullback_days: 12     # 鼻孔形成后最大天数
       support_ma: 60        # 支撑均线
       max_pullback: 12.0    # 距近期高点最大回撤(%)
+      macd_dif_floor: -999999.0  # DIF 下限。-999999 = 不拦截（放量验证后再收紧到 0）
 
   - id: strong_trend
     name: "強勢趨勢"
@@ -152,6 +153,7 @@ strategies:
       max_rsi: 35.0        # 实测最优：RSI≤35 → 胜率67.1% 均收+1.124% 盈亏比1.62
       max_ret20: 0.0
       max_3d_drop: -18.0
+      min_pos: 0.35        # 确认层：收盘在日内区间的承接位置（原 0.20 形同虚设）
 
   - id: shrink_pullback
     name: "縮量回踩"
