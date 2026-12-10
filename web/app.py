@@ -561,8 +561,9 @@ if rows:
             "shape": st.column_config.TextColumn("形态", width="small", alignment=_C),
             "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small", alignment=_C),
             "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small", alignment=_C),
+            # ProgressColumn 在 streamlit 1.68 不支持 alignment（进度条天生左对齐渲染）
             "final": st.column_config.ProgressColumn(
-                "关注度", min_value=0, max_value=6, format="%.2f", alignment=_C
+                "关注度", min_value=0, max_value=6, format="%.2f"
             ),
             "ic": st.column_config.TextColumn(
                 "实测IC>=0.0127", width="small", alignment=_C,
