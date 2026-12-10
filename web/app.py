@@ -444,6 +444,115 @@ with body_r:
 # 表格统一居中（glide-data-grid 为 canvas 渲染，CSS text-align 无效，只能用 column_config alignment）
 _C = "center"
 
+# ==========================================================
+# AgGrid 通用渲染（保留排序 / 搜索 / 筛选 / 下载等交互）
+# ==========================================================
+from st_aggrid import AgGrid, GridOptionsBuilder, JsCode  # noqa: E402
+
+
+def _js_fmt(py_fmt: str) -> str:
+    """把 printf 风格的格式串转成 ag-grid 可用的 JS valueFormatter 表达式。
+
+    %.2f  -> 两位小数；%+.2f -> 带符号两位小数；%d 整数。
+    空值统一显示 "-"，避免 null/NaN 出现在单元格。
+    """
+    body = "x.value"
+    sign = py_fmt.startswith("%+")
+    prec = 0
+    if "." in py_fmt:
+        try:
+            prec = int(py_fmt.split(".")[1].rstrip("fd"))
+        except Exception:
+            prec = 2
+    if "d" in py_fmt:
+        core = f"Math.round({body})"
+    else:
+        core = f"{body}.toFixed({prec})"
+        if sign:
+            core = f"({body}>=0?'+':'')+{core}"
+    return f"function(p){{var x={{value:p.value}};return (p.value===null||p.value===undefined||p.value==='')?'-':{core};}}"
+
+
+def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
+    """用 streamlit-aggrid 渲染表格。
+
+    df        : 展示用的 DataFrame
+    col_defs  : {列名: {"header": 显示名, "fmt": "%.2f" 或 None, "width": int, "help": str}}
+    left_cols : 需要左对齐（长文本）的列，其余全部居中
+    """
+    gb = GridOptionsBuilder.from_dataframe(df)
+
+    # 默认列参数：可排序、可筛选、可调整宽度、可自适应
+    gb.configure_default_column(
+        sortable=True,
+        filter=True,
+        resizable=True,
+        editable=False,
+        groupable=True,
+    )
+
+    for col in df.columns:
+        d = col_defs.get(col, {})
+        is_left = col in left_cols
+        opts = {
+            "header_name": d.get("header", col),
+            "cellStyle": {"textAlign": "left" if is_left else "center"},
+            "headerClass": "aw-hdr-left" if is_left else "aw-hdr-center",
+            "cellClass": "aw-cell-left" if is_left else "aw-cell-center",
+            "sortable": True,
+            "filter": True,
+            "resizable": True,
+        }
+        # ag-grid 的 valueFormatter 必须是可执行 JS；用 JsCode 包装（需 allow_unsafe_jscode）
+        if d.get("fmt"):
+            opts["valueFormatter"] = JsCode(_js_fmt(d["fmt"]))
+        if d.get("width"):
+            opts["width"] = d["width"]
+        if d.get("minWidth"):
+            opts["minWidth"] = d["minWidth"]
+        if is_left:
+            opts["flex"] = 1
+            opts["minWidth"] = d.get("minWidth", 260)
+            opts["wrapText"] = True
+            opts["autoHeight"] = True
+        if d.get("help"):
+            opts["headerTooltip"] = d["help"]
+        gb.configure_column(col, **opts)
+
+    # 首列固定，横向滚动时不丢代码/时间
+    if len(df.columns):
+        try:
+            gb.configure_column(df.columns[0], pinned="left")
+        except Exception:
+            pass
+
+    grid_options = gb.build()
+    grid_options["suppressMovableColumns"] = False
+    grid_options["rowSelection"] = "single"
+
+    custom_css = {
+        ".ag-header-cell-label": {"justify-content": "center"},
+        ".ag-header-cell.aw-hdr-left .ag-header-cell-label": {"justify-content": "flex-start"},
+        ".ag-cell": {"display": "flex", "align-items": "center"},
+        ".aw-cell-center": {"justify-content": "center"},
+        ".aw-cell-left": {"justify-content": "flex-start"},
+    }
+
+    return AgGrid(
+        df,
+        gridOptions=grid_options,
+        height=height,
+        theme="streamlit",
+        # 仅启用 valueFormatter 这一处本地构造的 JsCode，不接受外部输入
+        allow_unsafe_jscode=True,
+        update_mode="NO_UPDATE",
+        data_return_mode="FILTERED_AND_SORTED",
+        show_search=True,
+        show_download_button=True,
+        custom_css=custom_css,
+        key=key,
+    )
+
 st.markdown("---")
 st.markdown("#### 中长期观察（月线级 · 反向买弱 + 财务成长）")
 st.caption("实证：60日持有，反向Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。低位置+深回撤+高成长，仅供参考。")
@@ -457,17 +566,18 @@ try:
         ltdf.columns = ["代码","位置","26周动量%","回撤%","营收增速%","财务分","报告期","观察分"]
         ltdf["代码"] = ltdf["代码"].astype(str).str.zfill(6)
         with st.container():
-            st.dataframe(ltdf, width="stretch", hide_index=True, height=360,
-                         column_config={
-                             "代码": st.column_config.TextColumn("代码", alignment=_C),
-                             "位置": st.column_config.NumberColumn("位置", format="%.2f", alignment=_C),
-                             "26周动量%": st.column_config.NumberColumn("26周动量%", format="%.1f", alignment=_C),
-                             "回撤%": st.column_config.NumberColumn("回撤%", format="%.1f", alignment=_C),
-                             "营收增速%": st.column_config.NumberColumn("营收增速%", format="%.1f", alignment=_C),
-                             "财务分": st.column_config.NumberColumn("财务分", format="%.2f", alignment=_C),
-                             "报告期": st.column_config.TextColumn("报告期", alignment=_C),
-                             "观察分": st.column_config.NumberColumn("观察分", format="%.3f", alignment=_C),
-                         })
+            # 列顺序：代码 / 位置 / 26周动量% / 回撤% / 营收增速% / 财务分 / 报告期 / 观察分
+            _lt_defs = {
+                "代码":      {"header": "代码",     "width": 90},
+                "位置":      {"header": "位置",     "fmt": "%.2f", "width": 90},
+                "26周动量%": {"header": "26周动量%", "fmt": "%.1f", "width": 110},
+                "回撤%":     {"header": "回撤%",    "fmt": "%.1f", "width": 100},
+                "营收增速%": {"header": "营收增速%", "fmt": "%.1f", "width": 110},
+                "财务分":    {"header": "财务分",   "fmt": "%.2f", "width": 100},
+                "报告期":    {"header": "报告期",   "width": 120},
+                "观察分":    {"header": "观察分",   "fmt": "%.3f", "width": 100},
+            }
+            _aggrid(ltdf, _lt_defs, height=360, key="grid_lt", left_cols=())
     else:
         st.info("中长期观察：财务数据不足")
 except Exception as _e:
@@ -545,47 +655,37 @@ if rows:
         )
         view = view[mask]
 
-    st.dataframe(
-        view.sort_values("final", ascending=False),
-        width="stretch",
-        hide_index=True,
-        height=520,
-        column_config={
-            "time": st.column_config.TextColumn("时间", width="small", alignment=_C),
-            "code": st.column_config.TextColumn("代码", width="small", alignment=_C),
-            "name": st.column_config.TextColumn("名称", alignment=_C),
-            "price": st.column_config.NumberColumn("价格", format="%.2f", alignment=_C),
-            "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f", alignment=_C),
-            "turnover": st.column_config.NumberColumn("换手%", format="%.2f", alignment=_C),
-            "strategy": st.column_config.TextColumn("类型", alignment=_C),
-            "shape": st.column_config.TextColumn("形态", width="small", alignment=_C),
-            "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small", alignment=_C),
-            "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small", alignment=_C),
-            # ProgressColumn 在 streamlit 1.68 不支持 alignment（进度条天生左对齐渲染）
-            "final": st.column_config.ProgressColumn(
-                "关注度", min_value=0, max_value=6, format="%.2f"
-            ),
-            "ic": st.column_config.TextColumn(
-                "实测IC>=0.0127", width="small", alignment=_C,
-                help="该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
-                     "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"),
-            "icir": st.column_config.TextColumn(
-                "ICIR>=0.0893", width="small", alignment=_C,
-                help="该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
-                     "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"),
-            "pred_vol": st.column_config.NumberColumn(
-                "预期振幅%", format="%.2f", width="small", alignment=_C,
-                help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
-                     "止损设得比它窄，大概率当天就被扫出"),
-            "risk_tag": st.column_config.TextColumn("波动", width="small", alignment=_C),
-            "intraday_strength": st.column_config.NumberColumn("日内强度%", format="%+.2f", width="small", alignment=_C),
-            "intraday_score": st.column_config.NumberColumn("日内分", format="%.2f", width="small", alignment=_C),
-            "fin_score": st.column_config.NumberColumn("财务分", format="%.2f", width="small", alignment=_C),
-            "fin_tag": st.column_config.TextColumn("报告期", width="small", alignment=_C),
-            "board": st.column_config.TextColumn("板块", width="small", alignment=_C),
-            "reason": st.column_config.TextColumn("观察依据", width="large"),
-        },
-    )
+    _obs_defs = {
+        "time":        {"header": "时间", "width": 95},
+        "code":        {"header": "代码", "width": 85},
+        "name":        {"header": "名称", "width": 95},
+        "price":       {"header": "价格", "fmt": "%.2f", "width": 80},
+        "change_pct":  {"header": "涨幅%", "fmt": "%.2f", "width": 80},
+        "turnover":    {"header": "换手%", "fmt": "%.2f", "width": 80},
+        "strategy":    {"header": "类型", "width": 100},
+        "shape":       {"header": "形态", "width": 75},
+        "score":       {"header": "形态强度", "fmt": "%.2f", "width": 95},
+        "cs_score":    {"header": "截面位", "fmt": "%.2f", "width": 85},
+        "final":       {"header": "关注度", "fmt": "%.2f", "width": 85},
+        "ic":          {"header": "实测IC>=0.0127", "width": 120,
+                        "help": "该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
+                                "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"},
+        "icir":        {"header": "ICIR>=0.0893", "width": 120,
+                        "help": "该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
+                                "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"},
+        "pred_vol":    {"header": "预期振幅%", "fmt": "%.2f", "width": 105,
+                        "help": "波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
+                                "止损设得比它窄，大概率当天就被扫出"},
+        "risk_tag":    {"header": "波动", "width": 80},
+        "intraday_strength": {"header": "日内强度%", "fmt": "%+.2f", "width": 105},
+        "intraday_score":    {"header": "日内分", "fmt": "%.2f", "width": 85},
+        "fin_score":   {"header": "财务分", "fmt": "%.2f", "width": 85},
+        "fin_tag":     {"header": "报告期", "width": 105},
+        "board":       {"header": "板块", "width": 80},
+        "reason":      {"header": "观察依据"},
+    }
+    _aggrid(view.sort_values("final", ascending=False), _obs_defs,
+            height=520, key="grid_obs", left_cols=("reason",))
 else:
     st.warning("本轮无观察对象")
 
@@ -631,23 +731,21 @@ try:
                       "score", "cs_score", "final", "pred_vol", "reason"]
             _hcols = [c for c in _hcols if c in _hdf.columns]
             st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
-            st.dataframe(
-                _hdf[_hcols].sort_values(["date", "time"], ascending=False),
-                width="stretch", hide_index=True, height=340,
-                column_config={
-                    "date": st.column_config.TextColumn("日期", width="small", alignment=_C),
-                    "time": st.column_config.TextColumn("时间", width="small", alignment=_C),
-                    "code": st.column_config.TextColumn("代码", width="small", alignment=_C),
-                    "name": st.column_config.TextColumn("名称", alignment=_C),
-                    "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f", alignment=_C),
-                    "strategy": st.column_config.TextColumn("类型", alignment=_C),
-                    "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small", alignment=_C),
-                    "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small", alignment=_C),
-                    "final": st.column_config.NumberColumn("关注度", format="%.2f", width="small", alignment=_C),
-                    "pred_vol": st.column_config.NumberColumn("预期振幅%", format="%.2f", width="small", alignment=_C),
-                    "reason": st.column_config.TextColumn("观察依据", width="large"),
-                },
-            )
+            _hist_defs = {
+                "date":       {"header": "日期", "width": 105},
+                "time":       {"header": "时间", "width": 100},
+                "code":       {"header": "代码", "width": 85},
+                "name":       {"header": "名称", "width": 95},
+                "change_pct": {"header": "涨幅%", "fmt": "%.2f", "width": 80},
+                "strategy":   {"header": "类型", "width": 100},
+                "score":      {"header": "形态强度", "fmt": "%.2f", "width": 95},
+                "cs_score":   {"header": "截面位", "fmt": "%.2f", "width": 85},
+                "final":      {"header": "关注度", "fmt": "%.2f", "width": 85},
+                "pred_vol":   {"header": "预期振幅%", "fmt": "%.2f", "width": 105},
+                "reason":     {"header": "观察依据"},
+            }
+            _aggrid(_hdf[_hcols].sort_values(["date", "time"], ascending=False),
+                    _hist_defs, height=340, key="grid_hist", left_cols=("reason",))
 except Exception as _he:
     st.caption(f"历史观察记录暂不可用：{_he}")
 
