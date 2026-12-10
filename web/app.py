@@ -441,6 +441,9 @@ with body_r:
 # 观察记录
 # ==========================================================
 
+# 表格统一居中（glide-data-grid 为 canvas 渲染，CSS text-align 无效，只能用 column_config alignment）
+_C = "center"
+
 st.markdown("---")
 st.markdown("#### 中长期观察（月线级 · 反向买弱 + 财务成长）")
 st.caption("实证：60日持有，反向Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。低位置+深回撤+高成长，仅供参考。")
@@ -454,7 +457,6 @@ try:
         ltdf.columns = ["代码","位置","26周动量%","回撤%","营收增速%","财务分","报告期","观察分"]
         ltdf["代码"] = ltdf["代码"].astype(str).str.zfill(6)
         with st.container():
-            _C = "center"
             st.dataframe(ltdf, width="stretch", hide_index=True, height=360,
                          column_config={
                              "代码": st.column_config.TextColumn("代码", alignment=_C),
@@ -549,37 +551,37 @@ if rows:
         hide_index=True,
         height=520,
         column_config={
-            "time": st.column_config.TextColumn("时间", width="small"),
-            "code": st.column_config.TextColumn("代码", width="small"),
-            "name": st.column_config.TextColumn("名称"),
-            "price": st.column_config.NumberColumn("价格", format="%.2f"),
-            "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f"),
-            "turnover": st.column_config.NumberColumn("换手%", format="%.2f"),
-            "strategy": st.column_config.TextColumn("类型"),
-            "shape": st.column_config.TextColumn("形态", width="small"),
-            "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small"),
-            "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small"),
+            "time": st.column_config.TextColumn("时间", width="small", alignment=_C),
+            "code": st.column_config.TextColumn("代码", width="small", alignment=_C),
+            "name": st.column_config.TextColumn("名称", alignment=_C),
+            "price": st.column_config.NumberColumn("价格", format="%.2f", alignment=_C),
+            "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f", alignment=_C),
+            "turnover": st.column_config.NumberColumn("换手%", format="%.2f", alignment=_C),
+            "strategy": st.column_config.TextColumn("类型", alignment=_C),
+            "shape": st.column_config.TextColumn("形态", width="small", alignment=_C),
+            "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small", alignment=_C),
+            "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small", alignment=_C),
             "final": st.column_config.ProgressColumn(
-                "关注度", min_value=0, max_value=6, format="%.2f"
+                "关注度", min_value=0, max_value=6, format="%.2f", alignment=_C
             ),
             "ic": st.column_config.TextColumn(
-                "实测IC>=0.0127", width="small",
+                "实测IC>=0.0127", width="small", alignment=_C,
                 help="该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
                      "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"),
             "icir": st.column_config.TextColumn(
-                "ICIR>=0.0893", width="small",
+                "ICIR>=0.0893", width="small", alignment=_C,
                 help="该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
                      "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"),
             "pred_vol": st.column_config.NumberColumn(
-                "预期振幅%", format="%.2f", width="small",
+                "预期振幅%", format="%.2f", width="small", alignment=_C,
                 help="波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
                      "止损设得比它窄，大概率当天就被扫出"),
-            "risk_tag": st.column_config.TextColumn("波动", width="small"),
-            "intraday_strength": st.column_config.NumberColumn("日内强度%", format="%+.2f", width="small"),
-            "intraday_score": st.column_config.NumberColumn("日内分", format="%.2f", width="small"),
-            "fin_score": st.column_config.NumberColumn("财务分", format="%.2f", width="small"),
-            "fin_tag": st.column_config.TextColumn("报告期", width="small"),
-            "board": st.column_config.TextColumn("板块", width="small"),
+            "risk_tag": st.column_config.TextColumn("波动", width="small", alignment=_C),
+            "intraday_strength": st.column_config.NumberColumn("日内强度%", format="%+.2f", width="small", alignment=_C),
+            "intraday_score": st.column_config.NumberColumn("日内分", format="%.2f", width="small", alignment=_C),
+            "fin_score": st.column_config.NumberColumn("财务分", format="%.2f", width="small", alignment=_C),
+            "fin_tag": st.column_config.TextColumn("报告期", width="small", alignment=_C),
+            "board": st.column_config.TextColumn("板块", width="small", alignment=_C),
             "reason": st.column_config.TextColumn("观察依据", width="large"),
         },
     )
@@ -632,16 +634,16 @@ try:
                 _hdf[_hcols].sort_values(["date", "time"], ascending=False),
                 width="stretch", hide_index=True, height=340,
                 column_config={
-                    "date": st.column_config.TextColumn("日期", width="small"),
-                    "time": st.column_config.TextColumn("时间", width="small"),
-                    "code": st.column_config.TextColumn("代码", width="small"),
-                    "name": st.column_config.TextColumn("名称"),
-                    "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f"),
-                    "strategy": st.column_config.TextColumn("类型"),
-                    "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small"),
-                    "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small"),
-                    "final": st.column_config.NumberColumn("关注度", format="%.2f", width="small"),
-                    "pred_vol": st.column_config.NumberColumn("预期振幅%", format="%.2f", width="small"),
+                    "date": st.column_config.TextColumn("日期", width="small", alignment=_C),
+                    "time": st.column_config.TextColumn("时间", width="small", alignment=_C),
+                    "code": st.column_config.TextColumn("代码", width="small", alignment=_C),
+                    "name": st.column_config.TextColumn("名称", alignment=_C),
+                    "change_pct": st.column_config.NumberColumn("涨幅%", format="%.2f", alignment=_C),
+                    "strategy": st.column_config.TextColumn("类型", alignment=_C),
+                    "score": st.column_config.NumberColumn("形态强度", format="%.2f", width="small", alignment=_C),
+                    "cs_score": st.column_config.NumberColumn("截面位", format="%.2f", width="small", alignment=_C),
+                    "final": st.column_config.NumberColumn("关注度", format="%.2f", width="small", alignment=_C),
+                    "pred_vol": st.column_config.NumberColumn("预期振幅%", format="%.2f", width="small", alignment=_C),
                     "reason": st.column_config.TextColumn("观察依据", width="large"),
                 },
             )
