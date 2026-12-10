@@ -520,7 +520,9 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
     # 关闭所有列菜单/筛选入口，仅留表头点击排序
     grid_options.pop("floatingFilter", None)
     grid_options["suppressMovableColumns"] = True
-    grid_options["rowSelection"] = None
+    # 注意：不要设 rowSelection=None，ag-grid 会在 isCheckboxSelection 里
+    # 读 null.checkboxLocation 直接抛 TypeError，整个组件白屏
+    grid_options.pop("rowSelection", None)
     # 内容变动后按内容重新计算列宽（自动列宽生效的关键）
     grid_options["onFirstDataRendered"] = JsCode(
         "function(p){ p.api.autoSizeAllColumns(false); }"
