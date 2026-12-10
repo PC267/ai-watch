@@ -707,27 +707,30 @@ try:
     if _st["days"] == 0:
         st.info("暂无历史记录，扫描一次后自动归档到 logs/observe_YYYY-MM-DD.jsonl")
     else:
+        # 历史记录的类型选项：从归档数据里实际出现过的类型取（与观察记录同源）
+        _hrecs_all = load_records()
+        _hist_types = sorted({r.get("strategy") for r in _hrecs_all if r.get("strategy")})
+
         hc1, hc2 = st.columns([1, 2])
         with hc1:
+            _hist_only = st.multiselect(
+                "类型筛选",
+                options=_hist_types,
+                default=[],
+                key="hist_type_filter",
+            )
+        with hc2:
             _date_opts = ["全部（最近5天）"] + [f"{d}（{_st['per_day'].get(d,0)}条）"
                                            for d in _st["dates"]]
             _sel = st.selectbox("选择日期", _date_opts, index=0)
-        with hc2:
-            _kw = st.text_input("历史搜索（代码 / 名称 / 类型 / 观察依据）", "",
-                                key="hist_kw")
 
         if _sel.startswith("全部"):
-            _recs = load_records()
+            _recs = _hrecs_all
         else:
             _recs = load_records(date_str=_sel.split("（")[0])
 
-        if _kw.strip():
-            _k = _kw.strip()
-            _recs = [r for r in _recs
-                     if _k in str(r.get("code", ""))
-                     or _k in str(r.get("name", ""))
-                     or _k in str(r.get("strategy", ""))
-                     or _k in str(r.get("reason", ""))]
+        if _hist_only:
+            _recs = [r for r in _recs if r.get("strategy") in _hist_only]
 
         if not _recs:
             st.warning("无匹配记录")
