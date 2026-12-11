@@ -1,6 +1,6 @@
 """AI 盯盘 · 推送层
 
-支持两种飞书推送方式 + 企业微信机器人：
+飞书推送（应用 API + 自定义机器人 webhook）：
   1. 飞书自定义机器人 webhook（发到群里）
   2. 飞书自建应用 API（tenant_access_token → 发单聊给 open_id，本项目主用）
 
@@ -371,7 +371,11 @@ def _fmt_wechat_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
 
 def push_wechat_openclaw(rows: list[dict], target: str,
                          title: str = "AI盯盘信号", log=print) -> bool:
-    """通过 OpenClaw CLI 发送到微信（openclaw-weixin 通道，需 Gateway 常驻）。
+    """【已停用】通过 OpenClaw CLI 发送到微信（openclaw-weixin 通道）。
+
+    停用原因：微信个人号 bot 的登录 token 周期性过期（errcode -14），
+    过期后必须人工扫码，且服务端绑定状态残留会导致扫码跳过签发新 token 的死锁。
+    现统一改走飞书，本函数保留仅作回滚备用。
 
     target 形如 o9cq80zU7znZ3Bh_2RN5C0w3YIjo@im.wechat，由扫码绑定后产生。
     """
@@ -444,8 +448,8 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     def _is_cs(r):
         return r.get("strategy_id") == "cross_sec"
 
-    # ---- 分流（用户规则）：截面優選不受任何门槛限制，只推微信 ----
-    #                      其余形态走三门槛，只推飞书
+    # ---- 分流：截面優選不受门槛限制（全量），其余形态走三门槛 ----
+    #            两组最终都推飞书
     def _pass_form(r):
         """形态命中组的三门槛"""
         final = r.get("final", r.get("score", 0))
@@ -459,33 +463,25 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     if not cs_picked and not form_picked:
         return {"sent": 0, "feishu": False, "wechat": False}
 
-    # ---- 分流：截面優選(0/1/0) → 只推微信；形态命中 → 只推飞书 ----
-    # 去重放在分流之后：某组渠道未配置时，不会白吃掉该组的去重时间戳
+    # ---- 全部走飞书（微信个人号 bot 登录态周期过期，已停用）----
+    # 两组各自去重后再合并推送，避免某组为空时白吃去重时间戳
     cs_rows = filter_dedup(cs_picked, dedup_min)
     other_rows = filter_dedup(form_picked, dedup_min)
+    all_rows = cs_rows + other_rows
 
     ok_f = ok_w = False
-    if other_rows:
-        # 飞书群聊（chat_id，来自 .env FEISHU_CHAT_ID），未配置则回退单聊
-        ok_f = push_feishu_api(other_rows, open_id=open_id, chat_id=chat_id_cfg,
-                               title="AI盯盘信号 · 形态", log=log)
-        if n.get("feishu_webhook"):
-            ok_fw = push_feishu(n.get("feishu_webhook", ""), other_rows)
-            ok_f = ok_f or ok_fw
-    if cs_rows:
-        # 截面優選只走微信（OpenClaw 通道）；未配置时退企业微信 webhook
-        if wechat_target_cfg:
-            ok_w = push_wechat_openclaw(cs_rows, wechat_target_cfg,
-                                        title="AI盯盘信号 · 截面優選", log=log)
-        else:
-            wh = n.get("wechat_webhook", "") or ""
-            if wh:
-                ok_w = push_wechat(wh, cs_rows, title="AI盯盘信号 · 截面優選")
-            else:
-                log(f"截面優選 {len(cs_rows)} 条未能推送：WECHAT_TARGET / wechat_webhook 均未配置")
+    if all_rows:
+        # 标题区分是否含截面優選，方便在飞书里一眼分辨
+        _title = "AI盯盘信号 · 截面優選" if cs_rows else "AI盯盘信号 · 形态"
+        ok_f = push_feishu_api(all_rows, open_id=open_id, chat_id=chat_id_cfg,
+                               title=_title, log=log)
+        if n.get("feishu_webhook") and not ok_f:
+            ok_f = push_feishu(n.get("feishu_webhook", ""), all_rows)
 
-    if ok_f or ok_w:
-        log(f"推送 {len(other_rows) + len(cs_rows)} 条"
-            f"（截面優選→微信 {len(cs_rows)} / 形态→飞书 {len(other_rows)}）"
-            f" (飞书={ok_f} 微信={ok_w})")
-    return {"sent": len(cs_rows) + len(other_rows), "feishu": ok_f, "wechat": ok_w}
+    if ok_f:
+        log(f"推送 {len(all_rows)} 条 → 飞书"
+            f"（截面優選 {len(cs_rows)} / 形态 {len(other_rows)}）")
+    elif all_rows:
+        log(f"推送失败：{len(all_rows)} 条未能送达飞书"
+            f"（截面優選 {len(cs_rows)} / 形态 {len(other_rows)}）")
+    return {"sent": len(all_rows), "feishu": ok_f, "wechat": False}
