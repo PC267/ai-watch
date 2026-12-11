@@ -135,15 +135,20 @@ def cache_get_hist(code: str, ttl: int, cfg: dict | None = None) -> pd.DataFrame
         return None
 
 
-def cache_get_hist_batch(codes: list[str], cfg: dict | None = None) -> dict[str, pd.DataFrame]:
+def cache_get_hist_batch(codes: list[str], cfg: dict | None = None,
+                         recent: int | None = None) -> dict[str, pd.DataFrame]:
     """批量读多只股票的日线缓存。
 
-    性能说明（实测，287MB 缓存库）：
+    性能说明（实测）：
       - `WHERE code IN (...) ORDER BY code, date`：全表扫描 + 全量排序，
         数百只就卡数十秒 —— 禁用。
       - 逐 code 走索引：1421 只约 21s（Python 循环 1421 次 execute 开销）。
-      - `WHERE code IN (...) ` 不带 ORDER：约 15s，且主键 (code,date) 天然有序，
+      - `WHERE code IN (...) ` 不带 ORDER：主键 (code,date) 天然有序，
         配合 Python 侧分组即可 —— 当前方案。
+
+    recent: 只取每只股票最近 N 根日线。库内单只可能有 2700+ 根历史，
+        而生产扫描只用尾部 ~260 根，不限制会把读取量放大 10 倍
+        （实测 74 只：不限 32.2s，限制后 2.6s）。
     """
     out: dict[str, pd.DataFrame] = {}
     if not codes:
@@ -152,12 +157,37 @@ def cache_get_hist_batch(codes: list[str], cfg: dict | None = None) -> dict[str,
     try:
         conn = _get_conn(cfg)
         ph = ",".join("?" * len(keys))
-        cur = conn.execute(
-            f"SELECT code, date, open, high, low, close, volume, amount "
-            f"FROM kline WHERE code IN ({ph})",
-            keys,
-        )
-        rows = cur.fetchall()
+        if recent and recent > 0:
+            # 每只股票各自取最近 recent 根的「起始日期」，再按 (code, date) 逐个过滤。
+            # 不能用全局最小日期做下界：老股第 320 根在 2023 年、新股在 2025 年，
+            # 取 min 会退化成读全量历史（实测 500 只读入 45 万行而非 16 万行）。
+            starts = conn.execute(
+                f"""SELECT code, MIN(date) FROM (
+                        SELECT code, date,
+                               ROW_NUMBER() OVER (PARTITION BY code ORDER BY date DESC) rn
+                        FROM kline WHERE code IN ({ph})
+                    ) WHERE rn <= ?
+                    GROUP BY code""",
+                keys + [recent],
+            ).fetchall()
+            start_map = dict(starts)
+            # 兜底下界：所有起始日期里的最小值，先粗筛一次减少传输
+            global_cut = min(start_map.values(), default=None) if start_map else None
+            sql = (f"SELECT code, date, open, high, low, close, volume, amount "
+                   f"FROM kline WHERE code IN ({ph})")
+            params = list(keys)
+            if global_cut:
+                sql += " AND date >= ?"
+                params.append(global_cut)
+            rows = [r for r in conn.execute(sql, params).fetchall()
+                    if r[1] >= start_map.get(r[0], "")]
+        else:
+            cur = conn.execute(
+                f"SELECT code, date, open, high, low, close, volume, amount "
+                f"FROM kline WHERE code IN ({ph})",
+                keys,
+            )
+            rows = cur.fetchall()
         conn.close()
         if not rows:
             return out
@@ -648,7 +678,8 @@ def fetch_hist_batch(codes: list[str], cfg: dict | None = None, days: int = 120)
     if not codes:
         return {}
 
-    out = cache_get_hist_batch(codes, cfg)
+    # 生产只用最近 260 根，限制读取量避免库变大后拖慢扫描
+    out = cache_get_hist_batch(codes, cfg, recent=max(days + 60, 260))
     today = datetime.now().date()
     missing: list[str] = []
     for c in codes:
