@@ -185,7 +185,7 @@ def otp_provisioning_uri() -> str:
 # ==========================================================
 # Streamlit 登录门（Authenticator 风格登录卡片）
 # ==========================================================
-def require_login(st) -> bool:
+def require_login(st, tr=None) -> bool:
     """Streamlit 登录门。已登录返回 True；未登录渲染 Authenticator 风格卡片并返回 False。
 
     用法（页面顶部调用一次）：
@@ -193,6 +193,7 @@ def require_login(st) -> bool:
         if not require_login(st):
             st.stop()
     """
+    _tr = tr if callable(tr) else (lambda s: "" if s is None else str(s))
     if not auth_enabled():
         return True
 
@@ -319,14 +320,14 @@ def require_login(st) -> bool:
     with st.container(border=True, key="aw_login_card"):
         st.markdown(
             f'<div class="aw-login-head"><span class="aw-login-icon">{_lock_svg}</span>'
-            f'<div class="aw-login-title">{_APP_NAME}</div></div>'
-            f'<div class="aw-login-sub">请输入验证器中的 6 位一次性动态码登录</div>',
+            f'<div class="aw-login-title">{_tr(_APP_NAME)}</div></div>'
+            f'<div class="aw-login-sub">{_tr("请输入验证器中的 6 位一次性动态码登录")}</div>',
             unsafe_allow_html=True,
         )
 
         if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
             # 仅在首次绑定前显示二维码；成功登录后置 WEB_TOTP_BOUND=1，二维码自动消失
-            st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，输入 6 位动态码完成首次绑定：")
+            st.caption(_tr("用 Microsoft/Google Authenticator 扫描下方二维码，输入 6 位动态码完成首次绑定："))
             try:
                 import qrcode
                 from io import BytesIO
@@ -337,27 +338,27 @@ def require_login(st) -> bool:
                 img = qr.make_image(fill_color="#4a2f18", back_color="white")
                 buf = BytesIO()
                 img.save(buf, format="PNG")
-                st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器（仅首次显示）")
+                st.image(buf.getvalue(), width=180, caption=_tr("扫描此码绑定验证器（仅首次显示）"))
             except Exception as e:
-                st.caption(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加")
+                st.caption(_tr(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加"))
             st.code(otp_provisioning_uri(), language=None)
 
         with st.form("aw_login", clear_on_submit=False):
             username = st.text_input(
-                "用户名",
+                _tr("用户名"),
                 value=_env("WEB_USERNAME", "admin"),
-                placeholder="请输入用户名",
+                placeholder=_tr("请输入用户名"),
             )
             code_kwargs: dict = {
                 "type": "password",
-                "placeholder": "输入 6 位动态码" if not _has_pw_fallback else "输入 6 位动态码或固定口令",
+                "placeholder": _tr("输入 6 位动态码" if not _has_pw_fallback else "输入 6 位动态码或固定口令"),
                 "autocomplete": "one-time-code",
             }
             if not _has_pw_fallback:
                 code_kwargs["max_chars"] = 6
-            code = st.text_input("一次性验证码", **code_kwargs)
-            day_pass = st.checkbox("当天有效（今日无需再输入验证码）", value=False)
-            ok = st.form_submit_button("登录", width="stretch")
+            code = st.text_input(_tr("一次性验证码"), **code_kwargs)
+            day_pass = st.checkbox(_tr("当天有效（今日无需再输入验证码）"), value=False)
+            ok = st.form_submit_button(_tr("登录"), width="stretch")
 
         if ok:
             passed, msg = verify(code, username)
@@ -369,17 +370,17 @@ def require_login(st) -> bool:
                 # 首次登录成功 → 标记已绑定，二维码之后不再显示
                 if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
                     _set_env("WEB_TOTP_BOUND", "1")
-                st.markdown(f'<div class="aw-login-msg-ok">验证通过：{msg}</div>',
+                st.markdown(f'<div class="aw-login-msg-ok">{_tr(f"验证通过：{msg}")}</div>',
                             unsafe_allow_html=True)
                 time.sleep(0.4)
                 st.rerun()
             else:
-                st.markdown(f'<div class="aw-login-msg-err">登录失败：{msg}</div>',
+                st.markdown(f'<div class="aw-login-msg-err">{_tr(f"登录失败：{msg}")}</div>',
                             unsafe_allow_html=True)
 
         st.markdown(
             '<div class="aw-login-hint">'
-            '提示：动态码由 Microsoft / Google Authenticator 生成，每 30 秒刷新一次。'
+            f'{_tr("提示：动态码由 Microsoft / Google Authenticator 生成，每 30 秒刷新一次。")}'
             '</div>',
             unsafe_allow_html=True,
         )

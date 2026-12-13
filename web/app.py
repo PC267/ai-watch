@@ -11,6 +11,7 @@ import math
 import os
 import sys
 from datetime import datetime
+from functools import lru_cache
 
 import pandas as pd
 import streamlit as st
@@ -21,12 +22,92 @@ if BASE not in sys.path:
     sys.path.insert(0, BASE)
 LATEST = os.path.join(BASE, "results", "latest.json")
 
+LANG_HANS = "zh-Hans"
+LANG_HANT = "zh-Hant"
+_VIEW_MODE_LABELS = {"auto": "自动适配", "desktop": "桌面宽表", "mobile": "手机卡片"}
+_MOBILE_SORT_LABELS = {
+    "final_desc": "关注度降序",
+    "chg_desc": "涨幅降序",
+    "score_desc": "形态强度降序",
+    "vol_asc": "预期振幅升序",
+}
+
+
+@lru_cache(maxsize=4)
+def _get_opencc(lang: str):
+    try:
+        from opencc import OpenCC
+        return OpenCC("s2tw" if lang == LANG_HANT else "t2s")
+    except Exception:
+        return None
+
+
+@lru_cache(maxsize=4096)
+def _convert_str(text: str, lang: str) -> str:
+    if not text:
+        return ""
+    cc = _get_opencc(lang)
+    if cc is None:
+        return text
+    try:
+        return cc.convert(text)
+    except Exception:
+        return text
+
+
+def _cur_lang() -> str:
+    lang = st.session_state.get("aw_lang", LANG_HANS)
+    return LANG_HANT if lang == LANG_HANT else LANG_HANS
+
+
+def _t(val: object, lang: str | None = None) -> str:
+    if val is None:
+        return ""
+    s = str(val)
+    if not s:
+        return ""
+    return _convert_str(s, lang or _cur_lang())
+
+
+def _init_lang() -> str:
+    if "aw_lang" not in st.session_state:
+        qp = ""
+        try:
+            qp = str(st.query_params.get("lang", "") or "").strip().lower()
+        except Exception:
+            qp = ""
+        st.session_state["aw_lang"] = (
+            LANG_HANT if qp in ("zh-hant", "hant", "tc", "tw", "hk", "trad", "繁") else LANG_HANS
+        )
+    lang = _cur_lang()
+    if st.session_state.get("aw_lang_ctrl") not in (LANG_HANS, LANG_HANT):
+        st.session_state["aw_lang_ctrl"] = lang
+    return lang
+
+
+def _on_lang_ctrl_change() -> None:
+    picked = st.session_state.get("aw_lang_ctrl")
+    if picked in (LANG_HANS, LANG_HANT):
+        st.session_state["aw_lang"] = picked
+    else:
+        st.session_state["aw_lang_ctrl"] = _cur_lang()
+
+
+def _on_view_mode_change(ctrl_key: str) -> None:
+    picked = st.session_state.get(ctrl_key)
+    if picked in _VIEW_MODE_LABELS:
+        st.session_state["aw_view_mode"] = picked
+    else:
+        st.session_state[ctrl_key] = st.session_state.get("aw_view_mode", "auto")
+
+
 st.set_page_config(
-    page_title="大牛 · 信号观察台",
+    page_title=_t("大牛 · 信号观察台"),
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+_init_lang()
 
 # ==========================================================
 # 样式（暖杏双端主题：桌面 >=769px 宽屏 / 移动 <=768px 窄屏）
@@ -567,7 +648,7 @@ st.markdown(CSS, unsafe_allow_html=True)
 # 数据与工具函数（仅做展示辅助，不改动策略/数据口径）
 # ==========================================================
 def _esc(val: object) -> str:
-    return _html.escape("" if val is None else str(val))
+    return _html.escape(_t(val))
 
 
 def _num(val: object, fmt: str = "{:.2f}", default: str = "-") -> str:
@@ -606,10 +687,10 @@ def _freshness_badge(scan_time: str) -> str:
             dt = datetime.strptime(scan_time[:19], "%Y-%m-%d %H:%M:%S")
             age = abs((datetime.now() - dt).total_seconds())
             if age <= 900:
-                return f'<span class="aw-badge aw-badge-live">● 近期更新 {short_t}</span>'
+                return f'<span class="aw-badge aw-badge-live">● {_esc("近期更新")} {_esc(short_t)}</span>'
         except Exception:
             pass
-    return f'<span class="aw-badge aw-badge-snap">● 快照 {short_t}</span>'
+    return f'<span class="aw-badge aw-badge-snap">● {_esc("快照")} {_esc(short_t)}</span>'
 
 
 @st.cache_data(ttl=1.0, show_spinner=False)
@@ -668,6 +749,14 @@ _CHG_STYLE_JS = JsCode(
 )
 
 
+def _df_to_lang(df: pd.DataFrame, lang: str) -> pd.DataFrame:
+    out = df.copy()
+    for col in out.columns:
+        if pd.api.types.is_object_dtype(out[col]) or pd.api.types.is_string_dtype(out[col]):
+            out[col] = out[col].map(lambda v: _t(v, lang) if isinstance(v, str) else v)
+    return out
+
+
 def _aggrid(
     df: pd.DataFrame,
     col_defs: dict,
@@ -676,7 +765,9 @@ def _aggrid(
     left_cols: tuple[str, ...] = ("reason",),
     chg_cols: tuple[str, ...] = ("change_pct",),
 ):
-    gb = GridOptionsBuilder.from_dataframe(df)
+    lang = _cur_lang()
+    view_df = _df_to_lang(df, lang)
+    gb = GridOptionsBuilder.from_dataframe(view_df)
     gb.configure_default_column(
         sortable=True,
         filter=False,
@@ -685,11 +776,11 @@ def _aggrid(
         groupable=False,
     )
 
-    for col in df.columns:
+    for col in view_df.columns:
         d = col_defs.get(col, {})
         is_left = col in left_cols
         opts: dict = {
-            "header_name": d.get("header", col),
+            "header_name": _t(d.get("header", col), lang),
             "headerClass": "aw-hdr-left" if is_left else "aw-hdr-center",
             "cellClass": "aw-cell-left" if is_left else "aw-cell-center",
             "sortable": True,
@@ -718,7 +809,7 @@ def _aggrid(
             opts["wrapText"] = True
             opts["autoHeight"] = True
         if d.get("help"):
-            opts["headerTooltip"] = d["help"]
+            opts["headerTooltip"] = _t(d["help"], lang)
         gb.configure_column(col, **opts)
 
     grid_options = gb.build()
@@ -757,7 +848,7 @@ def _aggrid(
     }
 
     return AgGrid(
-        df,
+        view_df,
         gridOptions=grid_options,
         height=height,
         theme="streamlit",
@@ -767,7 +858,7 @@ def _aggrid(
         show_search=False,
         show_download_button=False,
         custom_css=custom_css,
-        key=key,
+        key=f"{key}_{lang}" if key else None,
     )
 
 
@@ -777,7 +868,7 @@ def _aggrid(
 def _render_obs_cards(records: list[dict], page_key: str, page_size: int = 20) -> None:
     total = len(records)
     if total == 0:
-        st.info("当前筛选条件下无匹配标的")
+        st.info(_t("当前筛选条件下无匹配标的"))
         return
 
     pages = max(1, math.ceil(total / page_size))
@@ -814,7 +905,7 @@ def _render_obs_cards(records: list[dict], page_key: str, page_size: int = 20) -
                 f'{_esc(r.get("intraday_tag"))} {istr}</span>'
             )
         if r.get("fin_score") is not None and not pd.isna(r.get("fin_score")):
-            pills.append(f'<span class="aw-sc-pill">财务 {_num(r.get("fin_score"), "{:.2f}")}</span>')
+            pills.append(f'<span class="aw-sc-pill">{_esc("财务")} {_num(r.get("fin_score"), "{:.2f}")}</span>')
         if r.get("board"):
             pills.append(f'<span class="aw-sc-pill">{_esc(r.get("board"))}</span>')
         if r.get("ic") and r.get("ic") != "-":
@@ -835,10 +926,10 @@ def _render_obs_cards(records: list[dict], page_key: str, page_size: int = 20) -
             f'<span class="aw-sc-price">{price}</span>{chg_html}'
             '</div></div>'
             '<div class="aw-sc-metrics">'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">关注度</div><div class="aw-sc-mv">{att}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">形态强度</div><div class="aw-sc-mv">{score}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">预期振幅</div><div class="aw-sc-mv">{pvol}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">换手率</div><div class="aw-sc-mv">{turn}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("关注度")}</div><div class="aw-sc-mv">{att}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("形态强度")}</div><div class="aw-sc-mv">{score}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("预期振幅")}</div><div class="aw-sc-mv">{pvol}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("换手率")}</div><div class="aw-sc-mv">{turn}</div></div>'
             '</div>'
             f'{pills_html}{reason_html}'
             '</div>'
@@ -847,14 +938,14 @@ def _render_obs_cards(records: list[dict], page_key: str, page_size: int = 20) -
     st.markdown("".join(cards), unsafe_allow_html=True)
 
     if pages > 1:
-        st.caption(f"当前第 {cur_page} / {pages} 页（展示第 {start + 1}–{end} 条，共 {total} 条）")
+        st.caption(_t(f"当前第 {cur_page} / {pages} 页（展示第 {start + 1}–{end} 条，共 {total} 条）"))
         p1, p2 = st.columns(2)
         with p1:
-            if st.button("上一页", key=f"{page_key}_prev", disabled=(cur_page <= 1), width="stretch"):
+            if st.button(_t("上一页"), key=f"{page_key}_prev", disabled=(cur_page <= 1), width="stretch"):
                 st.session_state[page_key] = cur_page - 1
                 st.rerun()
         with p2:
-            if st.button("下一页", key=f"{page_key}_next", disabled=(cur_page >= pages), width="stretch"):
+            if st.button(_t("下一页"), key=f"{page_key}_next", disabled=(cur_page >= pages), width="stretch"):
                 st.session_state[page_key] = cur_page + 1
                 st.rerun()
 
@@ -862,7 +953,7 @@ def _render_obs_cards(records: list[dict], page_key: str, page_size: int = 20) -
 def _render_hist_cards(records: list[dict], page_key: str, page_size: int = 20) -> None:
     total = len(records)
     if total == 0:
-        st.info("无匹配历史记录")
+        st.info(_t("无匹配历史记录"))
         return
 
     pages = max(1, math.ceil(total / page_size))
@@ -898,10 +989,10 @@ def _render_hist_cards(records: list[dict], page_key: str, page_size: int = 20) 
             f'<div class="aw-sc-price-col">{chg_html}</div>'
             '</div>'
             '<div class="aw-sc-metrics">'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">关注度</div><div class="aw-sc-mv">{att}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">形态强度</div><div class="aw-sc-mv">{score}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">截面位</div><div class="aw-sc-mv">{cs}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">预期振幅</div><div class="aw-sc-mv">{pvol}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("关注度")}</div><div class="aw-sc-mv">{att}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("形态强度")}</div><div class="aw-sc-mv">{score}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("截面位")}</div><div class="aw-sc-mv">{cs}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("预期振幅")}</div><div class="aw-sc-mv">{pvol}</div></div>'
             '</div>'
             f'<div class="aw-sc-reason">{reason}</div>'
             '</div>'
@@ -910,14 +1001,14 @@ def _render_hist_cards(records: list[dict], page_key: str, page_size: int = 20) 
     st.markdown("".join(cards), unsafe_allow_html=True)
 
     if pages > 1:
-        st.caption(f"历史记录第 {cur_page} / {pages} 页（第 {start + 1}–{end} 条，共 {total} 条）")
+        st.caption(_t(f"历史记录第 {cur_page} / {pages} 页（第 {start + 1}–{end} 条，共 {total} 条）"))
         p1, p2 = st.columns(2)
         with p1:
-            if st.button("上一页", key=f"{page_key}_prev", disabled=(cur_page <= 1), width="stretch"):
+            if st.button(_t("上一页"), key=f"{page_key}_prev", disabled=(cur_page <= 1), width="stretch"):
                 st.session_state[page_key] = cur_page - 1
                 st.rerun()
         with p2:
-            if st.button("下一页", key=f"{page_key}_next", disabled=(cur_page >= pages), width="stretch"):
+            if st.button(_t("下一页"), key=f"{page_key}_next", disabled=(cur_page >= pages), width="stretch"):
                 st.session_state[page_key] = cur_page + 1
                 st.rerun()
 
@@ -939,18 +1030,18 @@ def _render_lt_cards(df_lt: pd.DataFrame) -> None:
             '<div class="aw-sc-top">'
             '<div class="aw-sc-id">'
             f'<div class="aw-sc-name-row"><span class="aw-sc-name">{code}</span>'
-            f'<span class="aw-sc-pill">报告期 {period}</span></div>'
+            f'<span class="aw-sc-pill">{_esc("报告期")} {period}</span></div>'
             '</div>'
             '<div class="aw-sc-price-col">'
-            f'<span class="aw-sc-strat">观察分 {lt_score}</span>'
+            f'<span class="aw-sc-strat">{_esc("观察分")} {lt_score}</span>'
             '</div></div>'
             '<div class="aw-sc-metrics">'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">位置</div><div class="aw-sc-mv">{pos}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">26周动量</div><div class="aw-sc-mv">{mom26}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">回撤</div><div class="aw-sc-mv">{dd}</div></div>'
-            f'<div class="aw-sc-m"><div class="aw-sc-mk">营收增速</div><div class="aw-sc-mv">{growth}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("位置")}</div><div class="aw-sc-mv">{pos}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("26周动量")}</div><div class="aw-sc-mv">{mom26}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("回撤")}</div><div class="aw-sc-mv">{dd}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">{_esc("营收增速")}</div><div class="aw-sc-mv">{growth}</div></div>'
             '</div>'
-            f'<div class="aw-sc-tags"><span class="aw-sc-pill">财务分 {fin}</span></div>'
+            f'<div class="aw-sc-tags"><span class="aw-sc-pill">{_esc("财务分")} {fin}</span></div>'
             '</div>'
         )
     cards.append("</div>")
@@ -962,7 +1053,7 @@ def _render_lt_cards(df_lt: pd.DataFrame) -> None:
 # ==========================================================
 from engine.web_auth import require_login  # noqa: E402
 
-if not require_login(st):
+if not require_login(st, tr=_t):
     st.stop()
 
 
@@ -973,7 +1064,7 @@ if "aw_auto_refresh" not in st.session_state:
     st.session_state["aw_auto_refresh"] = True
 
 
-def _render_dashboard(is_auto_refresh: bool) -> None:
+def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
     data = load_latest(_mtime())
     _m = (data.get("metrics") or {}) if isinstance(data, dict) else {}
 
@@ -981,49 +1072,69 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
     rounds = (data.get("today") or {}).get("rounds", 0) if isinstance(data, dict) else 0
     scan_time = data.get("time", "") if isinstance(data, dict) else ""
     day_badge = (
-        '<span class="aw-badge aw-badge-neutral">当天有效</span>'
+        f'<span class="aw-badge aw-badge-neutral">{_esc("当天有效")}</span>'
         if st.session_state.get("aw_day_pass")
         else ""
     )
-    status_badge = _freshness_badge(scan_time) if isinstance(data, dict) else '<span class="aw-badge">无数据</span>'
+    status_badge = _freshness_badge(scan_time) if isinstance(data, dict) else f'<span class="aw-badge">{_esc("无数据")}</span>'
     st.markdown(
         '<div class="aw-topbar">'
         '<div class="aw-brand">'
         '<div class="aw-title-row">'
-        '<span class="aw-title">大牛 · 信号观察台</span>'
-        '<span class="aw-badge">观察</span>'
+        f'<span class="aw-title">{_esc("大牛 · 信号观察台")}</span>'
+        f'<span class="aw-badge">{_esc("观察")}</span>'
         '</div>'
-        '<div class="aw-sub">实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议</div>'
+        f'<div class="aw-sub">{_esc("实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议")}</div>'
         '</div>'
         '<div class="aw-status-group">'
         f'{status_badge}'
-        f'<span class="aw-badge">第 {rounds} 轮</span>'
+        f'<span class="aw-badge">{_esc(f"第 {rounds} 轮")}</span>'
         f'{day_badge}'
         '</div>'
         '</div>',
         unsafe_allow_html=True,
     )
 
-    # 2) 紧凑工具条（视图切换 + 自动刷新开关 + 手动刷新 + 退出登录）
+    # 2) 紧凑工具条（视图切换 + 简/繁切换 + 自动刷新开关 + 手动刷新 + 退出登录）
+    cur_lang = _cur_lang()
+    if st.session_state.get("aw_view_mode") not in _VIEW_MODE_LABELS:
+        st.session_state["aw_view_mode"] = "auto"
+    view_ctrl_key = f"aw_view_mode_ctrl_{cur_lang}"
+    if st.session_state.get(view_ctrl_key) != st.session_state["aw_view_mode"]:
+        st.session_state[view_ctrl_key] = st.session_state["aw_view_mode"]
+
     with st.container(key="aw_ctrl_bar", horizontal=True, wrap=True,
                       horizontal_alignment="distribute", vertical_alignment="center"):
-        mode = st.segmented_control(
-            "布局视图",
-            options=["自动适配", "桌面宽表", "手机卡片"],
-            default="自动适配",
-            key="aw_view_mode",
+        st.segmented_control(
+            _t("布局视图"),
+            options=list(_VIEW_MODE_LABELS.keys()),
+            format_func=lambda m: _t(_VIEW_MODE_LABELS[m]),
+            key=view_ctrl_key,
+            on_change=_on_view_mode_change,
+            args=(view_ctrl_key,),
             label_visibility="collapsed",
-        ) or "自动适配"
+        )
+        mode = st.session_state.get("aw_view_mode", "auto")
 
         with st.container(horizontal=True, wrap=True, vertical_alignment="center", gap="small"):
-            want_auto = st.toggle("自动刷新 15s", key="aw_auto_refresh")
+            st.segmented_control(
+                _t("简繁切换"),
+                options=[LANG_HANS, LANG_HANT],
+                format_func=lambda x: "简" if x == LANG_HANS else "繁",
+                key="aw_lang_ctrl",
+                on_change=_on_lang_ctrl_change,
+                label_visibility="collapsed",
+            )
+            if _cur_lang() != rendered_lang:
+                st.rerun(scope="app")
+            want_auto = st.toggle(_t("自动刷新 15s"), key="aw_auto_refresh")
             if want_auto != is_auto_refresh:
                 st.rerun(scope="app")
-            if st.button("立即刷新", key="aw_refresh_now"):
+            if st.button(_t("立即刷新"), key="aw_refresh_now"):
                 load_latest.clear()
                 st.rerun(scope="app")
             if st.session_state.get("aw_authed"):
-                if st.button("退出登录", key="aw_logout"):
+                if st.button(_t("退出登录"), key="aw_logout"):
                     try:
                         from engine.web_auth import clear_day_pass
                         clear_day_pass()
@@ -1034,7 +1145,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     st.rerun(scope="app")
 
     if data is None:
-        st.warning("暂无扫描结果。先运行：`python main.py --once`")
+        st.warning(_t("暂无扫描结果。先运行：`python main.py --once`"))
         return
 
     today = data.get("today", {}) or {}
@@ -1055,29 +1166,29 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
     st.markdown(
         '<div class="aw-kpi-grid">'
         '<div class="aw-kpi-card">'
-        '<div class="aw-kpi-label">本轮观察</div>'
+        f'<div class="aw-kpi-label">{_esc("本轮观察")}</div>'
         f'<div class="aw-kpi-val">{int(data.get("count", 0) or 0):,}</div>'
-        '<div class="aw-kpi-sub">本轮符合观察条件</div>'
+        f'<div class="aw-kpi-sub">{_esc("本轮符合观察条件")}</div>'
         '</div>'
         '<div class="aw-kpi-card">'
-        '<div class="aw-kpi-label">全市场</div>'
+        f'<div class="aw-kpi-label">{_esc("全市场")}</div>'
         f'<div class="aw-kpi-val">{int(data.get("universe", 0) or 0):,}</div>'
-        '<div class="aw-kpi-sub">扫描覆盖标的</div>'
+        f'<div class="aw-kpi-sub">{_esc("扫描覆盖标的")}</div>'
         '</div>'
         '<div class="aw-kpi-card">'
-        '<div class="aw-kpi-label">漏斗候选</div>'
+        f'<div class="aw-kpi-label">{_esc("漏斗候选")}</div>'
         f'<div class="aw-kpi-val">{int(data.get("funnel", 0) or 0):,}</div>'
-        '<div class="aw-kpi-sub">基础条件过关</div>'
+        f'<div class="aw-kpi-sub">{_esc("基础条件过关")}</div>'
         '</div>'
         '<div class="aw-kpi-card">'
-        '<div class="aw-kpi-label">今日观察</div>'
+        f'<div class="aw-kpi-label">{_esc("今日观察")}</div>'
         f'<div class="aw-kpi-val">{int(today.get("signals", 0) or 0):,}</div>'
-        '<div class="aw-kpi-sub">当日累计命中</div>'
+        f'<div class="aw-kpi-sub">{_esc("当日累计命中")}</div>'
         '</div>'
         '<div class="aw-kpi-card aw-kpi-regime">'
-        f'<div class="aw-kpi-label">市场 · {_esc(rg_name)}</div>'
+        f'<div class="aw-kpi-label">{_esc("市场")} · {_esc(rg_name)}</div>'
         f'<div class="aw-kpi-val">{_esc(rg_action)}</div>'
-        f'<div class="aw-kpi-sub">上涨 {up_pct} · 闸门 {_esc(gate)}</div>'
+        f'<div class="aw-kpi-sub">{_esc("上涨")} {up_pct} · {_esc("闸门")} {_esc(gate)}</div>'
         '</div>'
         '</div>',
         unsafe_allow_html=True,
@@ -1087,16 +1198,16 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
     st.markdown(
         '<div class="aw-funnel-bar">'
         '<div class="aw-funnel-steps">'
-        f'<b>{int(data.get("universe", 0) or 0):,}</b> 全市场 → '
-        f'<b>{int(data.get("funnel", 0) or 0):,}</b> 基础过关 → '
-        f'<b>{int(data.get("checked", 0) or 0):,}</b> 结构检查 → '
-        f'<span class="aw-hit">{int(data.get("count", 0) or 0):,}</span> 观察中'
-        f'（剔除 <b>{int(today.get("deleted", 0) or 0):,}</b>）'
+        f'<b>{int(data.get("universe", 0) or 0):,}</b> {_esc("全市场")} → '
+        f'<b>{int(data.get("funnel", 0) or 0):,}</b> {_esc("基础过关")} → '
+        f'<b>{int(data.get("checked", 0) or 0):,}</b> {_esc("结构检查")} → '
+        f'<span class="aw-hit">{int(data.get("count", 0) or 0):,}</span> {_esc("观察中")}'
+        f'（{_esc("剔除")} <b>{int(today.get("deleted", 0) or 0):,}</b>）'
         '</div>'
         '<div class="aw-funnel-meta">'
-        f'累计处理 <b>{int(today.get("processed", 0) or 0):,}</b> · '
-        f'源 {_esc(data.get("source", "-"))} · '
-        f'耗时 {_esc(data.get("elapsed", "-"))}s'
+        f'{_esc("累计处理")} <b>{int(today.get("processed", 0) or 0):,}</b> · '
+        f'{_esc("源")} {_esc(data.get("source", "-"))} · '
+        f'{_esc("耗时")} {_esc(data.get("elapsed", "-"))}s'
         '</div>'
         '</div>',
         unsafe_allow_html=True,
@@ -1131,23 +1242,23 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
     # 四个顶层分区 Tabs（精简标签确保 360px 手机四栏全显无滚动箭头）
     # ==========================================================
     tab_obs, tab_detail, tab_lt, tab_hist = st.tabs([
-        f"观察 ({len(rows)})",
-        "拆解 & 策略",
-        "中长期",
-        "历史 & 日志",
+        _t(f"观察 ({len(rows)})"),
+        _t("拆解 & 策略"),
+        _t("中长期"),
+        _t("历史 & 日志"),
     ])
 
-    show_desktop = mode in ("自动适配", "桌面宽表")
-    show_mobile = mode in ("自动适配", "手机卡片")
-    d_key_prefix = "aw_desktop_" if mode == "自动适配" else "aw_force_d_"
-    m_key_prefix = "aw_mobile_" if mode == "自动适配" else "aw_force_m_"
+    show_desktop = mode in ("auto", "desktop")
+    show_mobile = mode in ("auto", "mobile")
+    d_key_prefix = "aw_desktop_" if mode == "auto" else "aw_force_d_"
+    m_key_prefix = "aw_mobile_" if mode == "auto" else "aw_force_m_"
 
     # ----------------------------------------------------------
     # Tab 1: 观察记录（桌面宽表 + 手机卡片双套 UI）
     # ----------------------------------------------------------
     with tab_obs:
         if not rows:
-            st.warning("本轮无观察对象")
+            st.warning(_t("本轮无观察对象"))
         else:
             df = pd.DataFrame(rows)
             if "strategy_id" in df.columns:
@@ -1174,11 +1285,11 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     fkey = "final" if "final" in v.columns else "score"
                     v = v[v[fkey].fillna(0) >= min_v]
                 if kw_v and kw_v.strip():
-                    k = kw_v.strip()
+                    k_norm = _t(kw_v.strip(), LANG_HANS).lower()
                     mask = (
-                        v["code"].astype(str).str.contains(k, case=False, na=False)
-                        | v["name"].astype(str).str.contains(k, case=False, na=False)
-                        | v["reason"].astype(str).str.contains(k, case=False, na=False)
+                        v["code"].astype(str).str.lower().str.contains(k_norm, regex=False, na=False)
+                        | v["name"].map(lambda x: k_norm in _t(x, LANG_HANS).lower())
+                        | v["reason"].map(lambda x: k_norm in _t(x, LANG_HANS).lower())
                     )
                     v = v[mask]
                 return v
@@ -1189,16 +1300,17 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     fc1, fc2, fc3, fc4 = st.columns([1.25, 0.9, 1.35, 0.95], vertical_alignment="bottom")
                     with fc1:
                         d_only = st.multiselect(
-                            "类型筛选",
+                            _t("类型筛选"),
                             options=strat_opts,
+                            format_func=_t,
                             key="d_obs_only",
-                            placeholder="全部类型（可多选）",
+                            placeholder=_t("全部类型（可多选）"),
                             on_change=_sync_state,
                             args=("d_obs_only", "m_obs_only"),
                         )
                     with fc2:
                         d_min = st.slider(
-                            "最低关注度",
+                            _t("最低关注度"),
                             0.0, 6.0, step=0.1,
                             key="d_obs_min",
                             on_change=_sync_state,
@@ -1206,24 +1318,24 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                         )
                     with fc3:
                         d_kw = st.text_input(
-                            "搜索代码 / 名称 / 依据",
+                            _t("搜索代码 / 名称 / 依据"),
                             key="d_obs_kw",
-                            placeholder="输入代码、简称或关键词",
+                            placeholder=_t("输入代码、简称或关键词"),
                             on_change=_sync_state,
                             args=("d_obs_kw", "m_obs_kw"),
                         )
                     with fc4:
-                        show_all_cols = st.toggle("全部专业列", value=False, key="d_obs_all_cols")
+                        show_all_cols = st.toggle(_t("全部专业列"), value=False, key="d_obs_all_cols")
 
                     d_view = _apply_obs_filters(df, d_only, d_min, d_kw)
                     sort_col = "final" if "final" in d_view.columns else "score"
                     d_view = d_view.sort_values(sort_col, ascending=False)
 
-                    st.caption(
+                    st.caption(_t(
                         f"数据时间 {scan_time or '-'} · 共 {len(d_view)} / {len(rows)} 条 · "
                         + ("已展开全部专业列（名称列已左固定，可横向滚动）"
                            if show_all_cols else "当前为默认 9 核心列（打开「全部专业列」可查看 IC / ICIR / 日内 / 财务）")
-                    )
+                    ))
 
                     compact_cols = [
                         "name", "code", "price", "change_pct", "final",
@@ -1281,42 +1393,45 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                         st.session_state["m_obs_min"],
                         st.session_state["m_obs_kw"],
                     )
-                    with st.expander(f"筛选与排序（匹配 {len(m_pre_view)} / {len(rows)} 条）", expanded=False):
+                    if st.session_state.get("m_obs_sort") not in _MOBILE_SORT_LABELS:
+                        st.session_state["m_obs_sort"] = "final_desc"
+                    with st.expander(_t(f"筛选与排序（匹配 {len(m_pre_view)} / {len(rows)} 条）"), expanded=False):
                         m_kw = st.text_input(
-                            "搜索代码 / 名称 / 依据",
+                            _t("搜索代码 / 名称 / 依据"),
                             key="m_obs_kw",
-                            placeholder="输入代码、简称或关键词",
+                            placeholder=_t("输入代码、简称或关键词"),
                             on_change=_sync_state,
                             args=("m_obs_kw", "d_obs_kw"),
                         )
                         m_only = st.multiselect(
-                            "类型筛选",
+                            _t("类型筛选"),
                             options=strat_opts,
+                            format_func=_t,
                             key="m_obs_only",
-                            placeholder="全部类型（可多选）",
+                            placeholder=_t("全部类型（可多选）"),
                             on_change=_sync_state,
                             args=("m_obs_only", "d_obs_only"),
                         )
                         m_min = st.slider(
-                            "最低关注度",
+                            _t("最低关注度"),
                             0.0, 6.0, step=0.1,
                             key="m_obs_min",
                             on_change=_sync_state,
                             args=("m_obs_min", "d_obs_min"),
                         )
                         m_sort = st.selectbox(
-                            "排序方式",
-                            options=["关注度降序", "涨幅降序", "形态强度降序", "预期振幅升序"],
-                            index=0,
+                            _t("排序方式"),
+                            options=list(_MOBILE_SORT_LABELS.keys()),
+                            format_func=lambda k: _t(_MOBILE_SORT_LABELS[k]),
                             key="m_obs_sort",
                         )
 
                     m_view = _apply_obs_filters(df, m_only, m_min, m_kw)
                     sort_map = {
-                        "关注度降序": ("final" if "final" in m_view.columns else "score", False),
-                        "涨幅降序": ("change_pct", False),
-                        "形态强度降序": ("score", False),
-                        "预期振幅升序": ("pred_vol", True),
+                        "final_desc": ("final" if "final" in m_view.columns else "score", False),
+                        "chg_desc": ("change_pct", False),
+                        "score_desc": ("score", False),
+                        "vol_asc": ("pred_vol", True),
                     }
                     scol, sasc = sort_map.get(m_sort, ("final", False))
                     if scol in m_view.columns:
@@ -1335,11 +1450,14 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                 reverse=True,
             )
             labels = [
-                f"{r.get('name', '-')} ({r.get('code', '')}) · 关注度 {_num(r.get('final', r.get('score')))} · {r.get('strategy', '-')}"
+                _t(
+                    f"{r.get('name', '-')} ({r.get('code', '')}) · "
+                    f"关注度 {_num(r.get('final', r.get('score')))} · {r.get('strategy', '-')}"
+                )
                 for r in sorted_rows
             ]
             sel_idx = st.selectbox(
-                "选择观察标的",
+                _t("选择观察标的"),
                 options=list(range(len(sorted_rows))),
                 format_func=lambda i: labels[i],
                 index=0,
@@ -1349,7 +1467,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
 
             dl, dr = st.columns([1.05, 1], gap="medium")
             with dl:
-                st.markdown("#### 当前标的")
+                st.markdown(f"#### {_t('当前标的')}")
                 st.markdown(
                     '<div class="aw-hero-card">'
                     '<div class="aw-hero-top">'
@@ -1359,9 +1477,9 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     f'<span class="aw-hero-price">{_num(cur.get("price"))}</span>'
                     f'{_chg_pill(cur.get("change_pct"))}'
                     '</div></div>'
-                    f'<div class="aw-hero-meta">类型 {_esc(cur.get("strategy", "-"))} · '
-                    f'形态 {_esc(cur.get("shape", "-"))} · 换手 {_num(cur.get("turnover"), "{:.2f}%")}'
-                    + (f' · 板块 {_esc(cur.get("board"))}' if cur.get("board") else "")
+                    f'<div class="aw-hero-meta">{_esc("类型")} {_esc(cur.get("strategy", "-"))} · '
+                    f'{_esc("形态")} {_esc(cur.get("shape", "-"))} · {_esc("换手")} {_num(cur.get("turnover"), "{:.2f}%")}'
+                    + (f' · {_esc("板块")} {_esc(cur.get("board"))}' if cur.get("board") else "")
                     + '</div>'
                     f'<div class="aw-hero-reason">{_esc(cur.get("reason", "-"))}</div>'
                     '</div>',
@@ -1369,34 +1487,34 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                 )
 
                 detail_items = [
-                    ("形态强度", _num(cur.get("score")), "结构强度 0~5"),
-                    ("截面相对位", _num(cur.get("cs_score", 0)), "同池截面位置 0~5"),
-                    ("综合关注度", _num(cur.get("final", cur.get("score"))), "综合 0~6 · 仅供参考"),
+                    (_esc("形态强度"), _num(cur.get("score")), _esc("结构强度 0~5")),
+                    (_esc("截面相对位"), _num(cur.get("cs_score", 0)), _esc("同池截面位置 0~5")),
+                    (_esc("综合关注度"), _num(cur.get("final", cur.get("score"))), _esc("综合 0~6 · 仅供参考")),
                 ]
                 if cur.get("pred_vol") is not None:
                     detail_items.append((
-                        "次日预期振幅",
+                        _esc("次日预期振幅"),
                         _num(cur.get("pred_vol"), "{:.2f}%"),
-                        f"{_esc(cur.get('risk_icon', ''))} {_esc(cur.get('risk_tag', '-'))} · 仅度量风险",
+                        f"{_esc(cur.get('risk_icon', ''))} {_esc(cur.get('risk_tag', '-'))} · {_esc('仅度量风险')}",
                     ))
                 if cur.get("intraday_score") is not None:
                     detail_items.append((
-                        "日内强度",
+                        _esc("日内强度"),
                         _num(cur.get("intraday_strength"), "{:+.2f}%"),
-                        f"{_esc(cur.get('intraday_icon', ''))} {_esc(cur.get('intraday_tag', '-'))} · 分 {_num(cur.get('intraday_score'))}",
+                        f"{_esc(cur.get('intraday_icon', ''))} {_esc(cur.get('intraday_tag', '-'))} · {_esc('分')} {_num(cur.get('intraday_score'))}",
                     ))
                 if cur.get("fin_score") is not None:
                     detail_items.append((
-                        "财务综合分",
+                        _esc("财务综合分"),
                         _num(cur.get("fin_score")),
-                        f"报告期 {_esc(cur.get('fin_tag', '-'))}",
+                        f"{_esc('报告期')} {_esc(cur.get('fin_tag', '-'))}",
                     ))
                 elif cur.get("amount") is not None:
                     amt_yi = float(cur.get("amount") or 0) / 1e8
                     detail_items.append((
-                        "当日成交额",
-                        f"{amt_yi:.2f}亿",
-                        f"换手率 {_num(cur.get('turnover'), '{:.2f}%')}",
+                        _esc("当日成交额"),
+                        f"{amt_yi:.2f}{_esc('亿')}",
+                        f"{_esc('换手率')} {_num(cur.get('turnover'), '{:.2f}%')}",
                     ))
 
                 grid_html = ['<div class="aw-detail-grid">']
@@ -1416,18 +1534,18 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     hints = []
                     for sl in (3, 5, 8, 10):
                         lvl = "高" if pv >= sl else ("中" if pv >= sl * 0.6 else "低")
-                        hints.append(f"-{sl}%：{lvl}")
+                        hints.append(_esc(f"-{sl}%：{lvl}"))
                     warn_txt = "偏高波动" if pv >= 5 else ("中等波动" if pv >= 3 else "低波动")
                     st.markdown(
                         '<div class="aw-risk-box">'
-                        f'<b>止损被扫风险（{warn_txt}）</b>：预期日振幅 <b>{pv:.2f}%</b>，'
-                        f'单日触及各档止损概率参考 → {" · ".join(hints)}（风险提示，不构成买卖建议）'
+                        f'<b>{_esc(f"止损被扫风险（{warn_txt}）")}</b>：{_esc("预期日振幅")} <b>{pv:.2f}%</b>，'
+                        f'{_esc("单日触及各档止损概率参考")} → {" · ".join(hints)}{_esc("（风险提示，不构成买卖建议）")}'
                         '</div>',
                         unsafe_allow_html=True,
                     )
 
             with dr:
-                st.markdown("#### 六维拆解（描述性）")
+                st.markdown(f"#### {_t('六维拆解（描述性）')}")
                 fac = cur.get("fac_scores") or {}
                 notes = cur.get("fac_notes") or {}
                 cn = {
@@ -1441,7 +1559,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     tip = _esc(notes.get(k, "") or "暂无明显特征")
                     f_html.append(
                         '<div class="aw-factor">'
-                        f'<div class="aw-factor-head"><span class="aw-factor-k">{cn[k]}</span>'
+                        f'<div class="aw-factor-head"><span class="aw-factor-k">{_esc(cn[k])}</span>'
                         f'<span class="aw-factor-v">{v:.1f} / 5</span></div>'
                         f'<div class="aw-bar-track"><div class="aw-bar-fill" style="width:{pct}%"></div></div>'
                         f'<div class="aw-factor-tip">{tip}</div>'
@@ -1462,7 +1580,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     f_html.append(
                         '<div class="aw-card" style="margin-top:10px">'
                         f'<div style="color:#9a3412;font-size:13px;font-weight:700;margin-bottom:6px">'
-                        f'截面因子（同池百分位 · 实测IC {_esc(_m.get("cross_sec_ic", "+0.0495"))}）</div>'
+                        f'{_esc("截面因子（同池百分位 · 实测IC")} {_esc(_m.get("cross_sec_ic", "+0.0495"))}）</div>'
                     )
                     for k, v in cs_vals.items():
                         if v is None:
@@ -1471,7 +1589,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                         pct = max(0, min(100, int(round(vf / 5.0 * 100))))
                         f_html.append(
                             f'<div class="aw-factor-head" style="margin:4px 0 2px">'
-                            f'<span style="color:#5c3a21;font-weight:600">{cs_cn[k]}</span>'
+                            f'<span style="color:#5c3a21;font-weight:600">{_esc(cs_cn[k])}</span>'
                             f'<span class="aw-factor-v">{vf:.1f}</span></div>'
                             f'<div class="aw-bar-track"><div class="aw-bar-fill" style="width:{pct}%"></div></div>'
                         )
@@ -1483,7 +1601,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     f_html.append(
                         '<div class="aw-card" style="margin-top:10px">'
                         f'<div style="color:#9a3412;font-size:13px;font-weight:700">'
-                        f'财务指标明细（{_esc(cur.get("fin_tag", "-"))}）</div>'
+                        f'{_esc("财务指标明细")}（{_esc(cur.get("fin_tag", "-"))}）</div>'
                         '<div class="aw-fin-grid">'
                     )
                     for fk, fv in fin_factors.items():
@@ -1495,17 +1613,18 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
 
                 st.markdown("".join(f_html), unsafe_allow_html=True)
         else:
-            st.info("本轮无观察对象")
+            st.info(_t("本轮无观察对象"))
 
         # 观察类型：本轮命中的突出展示，未命中的收纳进 expander（去除重复累计处理）
         st.markdown("---")
         active_strats = [s for s in st_stats if int(s.get("count", 0) or 0) > 0]
         idle_strats = [s for s in st_stats if int(s.get("count", 0) or 0) <= 0]
 
-        st.markdown(f"#### 本轮命中观察类型（{len(active_strats)} / {len(st_stats)}）")
+        st.markdown(f"#### {_t(f'本轮命中观察类型（{len(active_strats)} / {len(st_stats)}）')}")
         if active_strats:
             s_html = ['<div class="aw-strat-grid">']
             for s in active_strats:
+                s_cnt = int(s.get("count", 0) or 0)
                 s_html.append(
                     '<div class="aw-strat-card on">'
                     '<div class="aw-strat-head">'
@@ -1514,7 +1633,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     f'<span>{_esc(s.get("name", "-"))}</span>'
                     f'<span class="aw-strat-tag">{_esc(s.get("tag", ""))}</span>'
                     '</div>'
-                    f'<span class="aw-strat-count">本轮符合 {int(s.get("count", 0) or 0)} 只</span>'
+                    f'<span class="aw-strat-count">{_esc(f"本轮符合 {s_cnt} 只")}</span>'
                     '</div>'
                     f'<div class="aw-strat-desc">{_esc(s.get("desc", ""))}</div>'
                     f'<div class="aw-strat-rule">{_esc(s.get("rule", ""))}</div>'
@@ -1523,10 +1642,10 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
             s_html.append("</div>")
             st.markdown("".join(s_html), unsafe_allow_html=True)
         else:
-            st.info("本轮暂无命中的观察类型")
+            st.info(_t("本轮暂无命中的观察类型"))
 
         if idle_strats:
-            with st.expander(f"其余 {len(idle_strats)} 个本轮未命中观察类型", expanded=False):
+            with st.expander(_t(f"其余 {len(idle_strats)} 个本轮未命中观察类型"), expanded=False):
                 i_html = ['<div class="aw-strat-grid">']
                 for s in idle_strats:
                     i_html.append(
@@ -1537,7 +1656,7 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                         f'<span>{_esc(s.get("name", "-"))}</span>'
                         f'<span class="aw-strat-tag">{_esc(s.get("tag", ""))}</span>'
                         '</div>'
-                        '<span class="aw-strat-count" style="color:#75573e">本轮 0 只</span>'
+                        f'<span class="aw-strat-count" style="color:#75573e">{_esc("本轮 0 只")}</span>'
                         '</div>'
                         f'<div class="aw-strat-desc">{_esc(s.get("desc", ""))}</div>'
                         f'<div class="aw-strat-rule">{_esc(s.get("rule", ""))}</div>'
@@ -1550,11 +1669,11 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
     # Tab 3: 中长期观察（桌面表 + 手机卡片）
     # ----------------------------------------------------------
     with tab_lt:
-        st.markdown("#### 中长期观察（月线级 · 反向买弱 + 财务成长）")
-        st.caption(
+        st.markdown(f"#### {_t('中长期观察（月线级 · 反向买弱 + 财务成长）')}")
+        st.caption(_t(
             "实证：60 日持有，反向 Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。"
             "低位置 + 深回撤 + 高成长，仅供参考。"
-        )
+        ))
         try:
             from engine.lt_observation import build_observation
             _lt = build_observation(20)
@@ -1581,9 +1700,9 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                     with st.container(key=f"{m_key_prefix}lt"):
                         _render_lt_cards(ltdf)
             else:
-                st.info("中长期观察：当前环境财务或本地行情数据不足，暂未生成标的列表。")
+                st.info(_t("中长期观察：当前环境财务或本地行情数据不足，暂未生成标的列表。"))
         except Exception as _e:
-            st.info(f"中长期观察暂不可用：{_e}")
+            st.info(_t(f"中长期观察暂不可用：{_e}"))
 
     # ----------------------------------------------------------
     # Tab 4: 历史观察记录（近 5 天，桌面表 + 手机卡片）& 运行日志
@@ -1592,10 +1711,12 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
         try:
             from engine.observe_archive import load_records, stats as arch_stats
             _st = arch_stats()
-            st.markdown(f"#### 历史观察记录（保留最近 {_st['keep']} 天 · 已归档 {_st['days']} 天）")
+            _keep_days = _st["keep"]
+            _arch_days = _st["days"]
+            st.markdown(f"#### {_t(f'历史观察记录（保留最近 {_keep_days} 天 · 已归档 {_arch_days} 天）')}")
 
             if _st["days"] == 0:
-                st.info("暂无历史记录，扫描一次后自动归档到 logs/observe_YYYY-MM-DD.jsonl")
+                st.info(_t("暂无历史记录，扫描一次后自动归档到 logs/observe_YYYY-MM-DD.jsonl"))
             else:
                 _hrecs_all = load_records()
                 _hist_types = sorted({r.get("strategy") for r in _hrecs_all if r.get("strategy")})
@@ -1603,28 +1724,38 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                 hc1, hc2 = st.columns([1.2, 1.4])
                 with hc1:
                     _hist_only = st.multiselect(
-                        "类型筛选",
+                        _t("类型筛选"),
                         options=_hist_types,
+                        format_func=_t,
                         default=[],
-                        placeholder="全部类型（可多选）",
+                        placeholder=_t("全部类型（可多选）"),
                         key="hist_type_filter",
                     )
                 with hc2:
-                    _date_opts = ["全部（最近5天）"] + [
-                        f"{d}（{_st['per_day'].get(d, 0)}条）" for d in _st["dates"]
-                    ]
-                    _sel = st.selectbox("选择日期", _date_opts, index=0, key="hist_date_sel")
+                    _date_keys = ["__ALL__"] + list(_st["dates"])
+                    if st.session_state.get("hist_date_sel") not in _date_keys:
+                        st.session_state["hist_date_sel"] = "__ALL__"
+                    _sel = st.selectbox(
+                        _t("选择日期"),
+                        options=_date_keys,
+                        format_func=lambda d: (
+                            _t("全部（最近5天）")
+                            if d == "__ALL__"
+                            else _t(f"{d}（{_st['per_day'].get(d, 0)}条）")
+                        ),
+                        key="hist_date_sel",
+                    )
 
-                if _sel.startswith("全部"):
+                if _sel == "__ALL__":
                     _recs = _hrecs_all
                 else:
-                    _recs = load_records(date_str=_sel.split("（")[0])
+                    _recs = load_records(date_str=_sel)
 
                 if _hist_only:
                     _recs = [r for r in _recs if r.get("strategy") in _hist_only]
 
                 if not _recs:
-                    st.warning("无匹配历史记录")
+                    st.warning(_t("无匹配历史记录"))
                 else:
                     _hdf = pd.DataFrame(_recs)
                     if "strategy_id" in _hdf.columns:
@@ -1637,8 +1768,8 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
 
                     if show_desktop:
                         with st.container(key=f"{d_key_prefix}hist"):
-                            h_all = st.toggle("显示历史实测 IC / ICIR", value=False, key="d_hist_all_cols")
-                            st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
+                            h_all = st.toggle(_t("显示历史实测 IC / ICIR"), value=False, key="d_hist_all_cols")
+                            st.caption(_t(f"共 {len(_hdf)} 条（按日期倒序）"))
                             h_base_cols = [
                                 "date", "name", "code", "change_pct", "strategy",
                                 "score", "cs_score", "final", "pred_vol", "reason",
@@ -1675,10 +1806,10 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
                         with st.container(key=f"{m_key_prefix}hist"):
                             _render_hist_cards(_hdf.to_dict("records"), page_key="m_hist_page", page_size=20)
         except Exception as _he:
-            st.info(f"历史观察记录暂不可用：{_he}")
+            st.info(_t(f"历史观察记录暂不可用：{_he}"))
 
         st.markdown("---")
-        st.markdown("#### 运行日志")
+        st.markdown(f"#### {_t('运行日志')}")
         log_lines = (data.get("log") or [])[-20:]
         if log_lines:
             log_html = "<br>".join(
@@ -1687,27 +1818,30 @@ def _render_dashboard(is_auto_refresh: bool) -> None:
             )
             st.markdown(f'<div class="aw-log">{log_html}</div>', unsafe_allow_html=True)
         else:
-            st.caption("暂无运行日志")
+            st.caption(_t("暂无运行日志"))
 
     # 诚实页脚（明确反映自动刷新真实状态）
-    refresh_note = (
+    refresh_note = _esc(
         "自动刷新已开启（每 15 秒局部检查最新快照，无整页闪烁）"
         if is_auto_refresh
         else "自动刷新已暂停（可点击顶部「立即刷新」手动更新）"
     )
     st.markdown(
-        f'<div class="aw-footer">{refresh_note} · 服务端扫描由 main.py 常驻进程驱动 · '
-        '信号观察台仅供信息参考，不构成任何投资建议。</div>',
+        f'<div class="aw-footer">{refresh_note} · {_esc("服务端扫描由 main.py 常驻进程驱动")} · '
+        f'{_esc("信号观察台仅供信息参考，不构成任何投资建议。")}</div>',
         unsafe_allow_html=True,
     )
 
 
+_RENDERED_LANG = _cur_lang()
+
+
 @st.fragment(run_every=15)
 def _run_dashboard_auto() -> None:
-    _render_dashboard(is_auto_refresh=True)
+    _render_dashboard(is_auto_refresh=True, rendered_lang=_RENDERED_LANG)
 
 
 if st.session_state.get("aw_auto_refresh", True):
     _run_dashboard_auto()
 else:
-    _render_dashboard(is_auto_refresh=False)
+    _render_dashboard(is_auto_refresh=False, rendered_lang=_RENDERED_LANG)
