@@ -205,101 +205,184 @@ def require_login(st) -> bool:
         st.session_state["aw_day_pass"] = True
         return True
 
-    # ---- 登录页：暖色系（整页暖底 + 深色文字，不依赖卡片包裹）----
-    st.markdown("""
-    <style>
-    /* 整页暖色背景 */
-    .stApp { background: linear-gradient(160deg, #fdf6ec 0%, #fbeee0 55%, #f7e3d0 100%) !important; }
-    /* 登录区容器：暖色卡片，居中、收窄 */
-    .aw-login-wrap{
-        max-width: 420px; margin: 6vh auto 0; padding: 30px 32px 26px;
-        background: #fffaf3; border: 1px solid #efd9bf; border-radius: 16px;
-        box-shadow: 0 10px 34px rgba(180, 120, 60, .12);
+    # ---- 登录页：暖色系居中卡片（桌面/手机双端适配）----
+    st.markdown("""<style>
+    header[data-testid="stHeader"],
+    div[data-testid="stToolbar"],
+    div[data-testid="stDecoration"],
+    #MainMenu, footer, .stApp > header { display:none !important; }
+    .stApp {
+        background: linear-gradient(160deg, #fdf6ec 0%, #faecdc 55%, #f5dfc7 100%) !important;
+        color: #3b2617 !important;
     }
-    .aw-login-title{font-size:19px;font-weight:800;color:#8a4b12;letter-spacing:.5px;margin-bottom:6px}
-    .aw-login-sub{color:#a9744a;font-size:12.5px;margin-bottom:18px}
-    .aw-login-hint{color:#a9744a;font-size:11.5px;margin-top:16px;line-height:1.7}
-    .aw-login-hint code{background:#f6e3ce !important;color:#8a4b12 !important;padding:1px 5px;border-radius:4px}
-
-    /* 输入框：暖白底 + 暖边框 + 深棕字 */
-    .stTextInput input{
-        background:#fffdf9 !important; color:#4a2f18 !important;
-        border:1px solid #e6cdb0 !important;
+    section.main > div.block-container,
+    div.block-container {
+        padding-top: 2rem !important;
+        padding-bottom: 2rem !important;
+        max-width: 100% !important;
     }
-    .stTextInput input::placeholder{ color:#c1a184 !important; }
-    .stTextInput input:focus{ border-color:#e08a35 !important; box-shadow:0 0 0 1px #e08a35 !important; }
-    label, [data-testid="stWidgetLabel"] p{ color:#8a5a2b !important; font-weight:600; }
-
-    /* 登录按钮：暖橙实心 */
-    .stFormSubmitButton button{
-        background: linear-gradient(95deg,#f0932b 0%,#e8622c 100%) !important;
-        color:#fff !important; border:none !important; font-weight:700 !important;
-        box-shadow:0 3px 12px rgba(232,98,44,.28) !important;
+    /* 登录卡片真正包裹容器：桌面居中 440px，手机自适应满宽留边 */
+    .st-key-aw_login_card {
+        max-width: 440px !important;
+        width: 100% !important;
+        margin: 5vh auto 0 !important;
+        padding: 28px 28px 24px !important;
+        background: #fffdf9 !important;
+        border: 1px solid #e4cca8 !important;
+        border-radius: 16px !important;
+        box-shadow: 0 12px 36px rgba(140, 82, 30, .12) !important;
     }
-    .stFormSubmitButton button:hover{ filter:brightness(1.06); }
-    .stFormSubmitButton button p{ color:#fff !important; }
+    .aw-login-head {
+        display: flex; align-items: center; gap: 10px; margin-bottom: 6px;
+    }
+    .aw-login-icon {
+        width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+        background: linear-gradient(135deg, #9a3412, #c2410c);
+        display: inline-flex; align-items: center; justify-content: center;
+        color: #ffffff;
+    }
+    .aw-login-title {
+        font-size: 20px; font-weight: 800; color: #7c2d12; letter-spacing: .3px;
+        line-height: 1.25;
+    }
+    .aw-login-sub {
+        color: #6b4f39; font-size: 13.5px; margin-bottom: 14px; line-height: 1.5;
+    }
+    .aw-login-hint {
+        color: #6b4f39; font-size: 13px; margin-top: 12px; line-height: 1.6;
+        padding-top: 12px; border-top: 1px solid #f0e0ca;
+    }
+    .aw-login-msg-ok {
+        color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0;
+        border-radius: 8px; padding: 10px 12px; font-size: 13.5px; font-weight: 600;
+    }
+    .aw-login-msg-err {
+        color: #991b1b; background: #fef2f2; border: 1px solid #fecaca;
+        border-radius: 8px; padding: 10px 12px; font-size: 13.5px; font-weight: 600;
+    }
+    .stTextInput input {
+        background: #fffdf9 !important; color: #3b2617 !important;
+        border: 1px solid #d9be9d !important; min-height: 44px !important;
+        font-size: 15px !important;
+    }
+    .stTextInput input::placeholder { color: #8c6d52 !important; }
+    .stTextInput input:focus {
+        border-color: #b45309 !important; box-shadow: 0 0 0 1px #b45309 !important;
+    }
+    label, [data-testid="stWidgetLabel"] p {
+        color: #5c3a21 !important; font-weight: 600 !important; font-size: 14px !important;
+    }
+    [data-testid="stCheckbox"] {
+        min-height: 44px !important; display: flex !important; align-items: center !important;
+    }
+    [data-testid="stCheckbox"] label { min-height: 44px !important; align-items: center !important; }
+    [data-testid="stCheckbox"] label span { color: #4a3525 !important; font-size: 13.5px !important; }
+    .stFormSubmitButton button {
+        background: linear-gradient(95deg, #c2410c 0%, #9a3412 100%) !important;
+        color: #ffffff !important; border: none !important; font-weight: 700 !important;
+        min-height: 46px !important; font-size: 15px !important; border-radius: 10px !important;
+        box-shadow: 0 4px 12px rgba(154, 52, 18, .25) !important;
+    }
+    .stFormSubmitButton button:hover { filter: brightness(1.06); }
+    .stFormSubmitButton button p { color: #ffffff !important; font-size: 15px !important; }
+    [data-testid="stForm"] {
+        border: none !important; padding: 0 !important; background: transparent !important;
+    }
+    .stCaptionContainer p, .stCaptionContainer span {
+        color: #6b4f39 !important; font-size: 13px !important;
+    }
+    .stCode pre {
+        background: #f6e6d3 !important; color: #4a2f18 !important; border: 1px solid #e4cca8 !important;
+    }
+    @media (max-width: 768px) {
+        section.main > div.block-container,
+        div.block-container {
+            padding: 1rem 0.9rem 1.5rem !important;
+        }
+        .st-key-aw_login_card {
+            margin: 2vh auto 0 !important;
+            padding: 20px 18px 18px !important;
+            border-radius: 14px !important;
+        }
+        .aw-login-title { font-size: 18px; }
+    }
+    </style>""", unsafe_allow_html=True)
 
-    /* 表单外壳去边框，融入暖色卡片 */
-    [data-testid="stForm"]{ border:none !important; padding:0 !important; background:transparent !important; }
-    .stCaptionContainer p, .stCaptionContainer span{ color:#a9744a !important; }
-    .stCode pre{ background:#f6e3ce !important; color:#6b4523 !important; border:1px solid #efd9bf !important; }
-    </style>
-    """, unsafe_allow_html=True)
+    _lock_svg = (
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+        '<rect x="4" y="11" width="16" height="10" rx="2"/>'
+        '<path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+    )
+    _has_pw_fallback = bool(_env("WEB_PASSWORD"))
 
-    st.markdown('<div class="aw-login-wrap">', unsafe_allow_html=True)
-    st.markdown(f'<div class="aw-login-title">🔐 {_APP_NAME}</div>',
-                unsafe_allow_html=True)
-    st.markdown('<div class="aw-login-sub">请输入验证器中的一次性动态码登录</div>',
-                unsafe_allow_html=True)
+    with st.container(border=True, key="aw_login_card"):
+        st.markdown(
+            f'<div class="aw-login-head"><span class="aw-login-icon">{_lock_svg}</span>'
+            f'<div class="aw-login-title">{_APP_NAME}</div></div>'
+            f'<div class="aw-login-sub">请输入验证器中的 6 位一次性动态码登录</div>',
+            unsafe_allow_html=True,
+        )
 
-    if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
-        # 仅在首次绑定前显示二维码；成功登录后置 WEB_TOTP_BOUND=1，二维码自动消失
-        st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，输入 6 位动态码完成首次绑定：")
-        try:
-            import qrcode
-            from io import BytesIO
-            uri = otp_provisioning_uri()
-            qr = qrcode.QRCode(box_size=6, border=2)
-            qr.add_data(uri)
-            qr.make(fit=True)
-            img = qr.make_image(fill_color="#4a2f18", back_color="white")
-            buf = BytesIO()
-            img.save(buf, format="PNG")
-            st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器（仅首次显示）")
-        except Exception as e:
-            st.caption(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加")
-        st.code(otp_provisioning_uri(), language=None)
+        if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
+            # 仅在首次绑定前显示二维码；成功登录后置 WEB_TOTP_BOUND=1，二维码自动消失
+            st.caption("用 Microsoft/Google Authenticator 扫描下方二维码，输入 6 位动态码完成首次绑定：")
+            try:
+                import qrcode
+                from io import BytesIO
+                uri = otp_provisioning_uri()
+                qr = qrcode.QRCode(box_size=6, border=2)
+                qr.add_data(uri)
+                qr.make(fit=True)
+                img = qr.make_image(fill_color="#4a2f18", back_color="white")
+                buf = BytesIO()
+                img.save(buf, format="PNG")
+                st.image(buf.getvalue(), width=180, caption="扫描此码绑定验证器（仅首次显示）")
+            except Exception as e:
+                st.caption(f"二维码生成失败：{e}；请在 .env 查看 WEB_TOTP_SECRET 手动添加")
+            st.code(otp_provisioning_uri(), language=None)
 
-    with st.form("aw_login", clear_on_submit=False):
-        username = st.text_input("用户名", value=_env("WEB_USERNAME", "admin"),
-                                 placeholder="用户名")
-        code = st.text_input("一次性验证码", type="password",
-                             placeholder="验证器中的 6 位动态码",
-                             help="用 Microsoft/Google Authenticator 扫码后输入动态码")
-        day_pass = st.checkbox("当天有效（勾选后今日无需再输入验证码）", value=False)
-        ok = st.form_submit_button("登录", width="stretch")
-    if ok:
-        passed, msg = verify(code, username)
-        if passed:
-            st.session_state["aw_authed"] = True
-            if day_pass:
-                mark_day_pass()
-                st.session_state["aw_day_pass"] = True
-            # 首次登录成功 → 标记已绑定，二维码之后不再显示
-            if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
-                _set_env("WEB_TOTP_BOUND", "1")
-            st.markdown(f'<div style="color:#1f9254;font-size:13px;font-weight:600">✅ {msg}</div>',
-                        unsafe_allow_html=True)
-            time.sleep(0.4)
-            st.rerun()
-        else:
-            st.markdown(f'<div style="color:#c0392b;font-size:13px;font-weight:600">❌ {msg}</div>',
-                        unsafe_allow_html=True)
+        with st.form("aw_login", clear_on_submit=False):
+            username = st.text_input(
+                "用户名",
+                value=_env("WEB_USERNAME", "admin"),
+                placeholder="请输入用户名",
+            )
+            code_kwargs: dict = {
+                "type": "password",
+                "placeholder": "输入 6 位动态码" if not _has_pw_fallback else "输入 6 位动态码或固定口令",
+                "autocomplete": "one-time-code",
+            }
+            if not _has_pw_fallback:
+                code_kwargs["max_chars"] = 6
+            code = st.text_input("一次性验证码", **code_kwargs)
+            day_pass = st.checkbox("当天有效（今日无需再输入验证码）", value=False)
+            ok = st.form_submit_button("登录", width="stretch")
 
-    st.markdown("""<div class="aw-login-hint">
-        提示：动态码由 Microsoft / Google Authenticator 生成，每 30 秒变化一次。
-        </div>""", unsafe_allow_html=True)
-    st.markdown('</div>', unsafe_allow_html=True)
+        if ok:
+            passed, msg = verify(code, username)
+            if passed:
+                st.session_state["aw_authed"] = True
+                if day_pass:
+                    mark_day_pass()
+                    st.session_state["aw_day_pass"] = True
+                # 首次登录成功 → 标记已绑定，二维码之后不再显示
+                if _env("WEB_TOTP_SECRET") and not _env("WEB_TOTP_BOUND"):
+                    _set_env("WEB_TOTP_BOUND", "1")
+                st.markdown(f'<div class="aw-login-msg-ok">验证通过：{msg}</div>',
+                            unsafe_allow_html=True)
+                time.sleep(0.4)
+                st.rerun()
+            else:
+                st.markdown(f'<div class="aw-login-msg-err">登录失败：{msg}</div>',
+                            unsafe_allow_html=True)
+
+        st.markdown(
+            '<div class="aw-login-hint">'
+            '提示：动态码由 Microsoft / Google Authenticator 生成，每 30 秒刷新一次。'
+            '</div>',
+            unsafe_allow_html=True,
+        )
     return False
 
 

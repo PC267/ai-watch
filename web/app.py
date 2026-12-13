@@ -1,29 +1,24 @@
-"""AI 盯盘 · WEB 工作台
-
-复刻「大牛 · AI盯盘工作台」版式：
-  顶部状态条（刷新间隔 / 停止 / 处理量统计）
-  左栏：六类观察卡片（编号 / 名称 / 标签 / 规则 / 符合数）
-  中栏上：漏斗流水线 + 阶段统计
-  中栏中：当前标的 + 六维因子拆解
-  中栏下：当日战报 + 运行日志
-  底部：观察记录列表
+"""AI 盯盘 · WEB 工作台（桌面宽屏 + 移动窄屏双套 UI）
 
 启动：
   streamlit run web/app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
 """
 from __future__ import annotations
 
+import html as _html
 import json
+import math
 import os
 import sys
-import time
 from datetime import datetime
 
 import pandas as pd
 import streamlit as st
+from st_aggrid import AgGrid, GridOptionsBuilder, JsCode
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, BASE)   # 确保能 import engine/ data/ 等本地模块
+if BASE not in sys.path:
+    sys.path.insert(0, BASE)
 LATEST = os.path.join(BASE, "results", "latest.json")
 
 st.set_page_config(
@@ -34,167 +29,589 @@ st.set_page_config(
 )
 
 # ==========================================================
-# 样式（深色终端风，贴近截图）
+# 样式（暖杏双端主题：桌面 >=769px 宽屏 / 移动 <=768px 窄屏）
+# 所有主/次文字对比度 >= 4.5:1（WCAG AA），UI 图形 >= 3:1
 # ==========================================================
-CSS = """
-<style>
-  /* ===== 暖色系主题（米杏底 + 深棕字 + 琥珀/赤陶点缀）===== */
-  .stApp { background:#fdf8f2; color:#4a3728; }
-  section[data-testid="stSidebar"] { background:#f7eee2; }
-
-  /* 顶部标题条 */
-  .aw-head {
-      display:flex; align-items:center; gap:14px; padding:10px 16px;
-      background:linear-gradient(90deg,#fff6ea,#fdf1e2);
-      border:1px solid #ecd9c2; border-radius:10px; margin-bottom:10px;
+CSS = """<style>
+  :root {
+    --aw-bg: #fdf8f2;
+    --aw-surface: #fffdf9;
+    --aw-surface-alt: #f9f0e4;
+    --aw-border: #e6d2b8;
+    --aw-border-strong: #d4b692;
+    --aw-text: #3b2617;
+    --aw-text-sub: #6b4f39;
+    --aw-text-muted: #75573e;
+    --aw-accent: #9a3412;
+    --aw-accent-mid: #b45309;
+    --aw-bar-fill: #c2590a;
+    --aw-bar-track: #ead9c5;
+    --aw-up-text: #b91c1c;
+    --aw-up-bg: #fef2f2;
+    --aw-up-bd: #fecaca;
+    --aw-dn-text: #15803d;
+    --aw-dn-bg: #f0fdf4;
+    --aw-dn-bd: #bbf7d0;
   }
-  .aw-title { font-size:20px; font-weight:700; color:#b45309; letter-spacing:.5px; }
-  .aw-sub { color:#9a7b5f; font-size:12px; }
+
+  .stApp { background: var(--aw-bg); color: var(--aw-text); }
+  section[data-testid="stSidebar"] { background: #f7eee2; }
+
+  /* 隐藏 Streamlit 顶栏与标题旁 16px 锚点图标 */
+  header[data-testid="stHeader"],
+  div[data-testid="stToolbar"],
+  div[data-testid="stDecoration"],
+  #MainMenu, footer, .stApp > header,
+  [data-testid="stHeaderActionElements"] { display: none !important; }
+
+  section.main > div.block-container,
+  div.block-container {
+    padding: 0.75rem 1.25rem 1.25rem !important;
+    max-width: 100% !important;
+  }
+  .stAppViewContainer { padding-top: 0 !important; }
+  .stAppViewBlockContainer { padding-top: 0.75rem !important; }
+
+  /* ===== 顶部标题与状态条 ===== */
+  .aw-topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px 16px;
+    padding: 12px 16px; margin-bottom: 8px;
+    background: linear-gradient(95deg, #fff8ee 0%, #fcf1e3 100%);
+    border: 1px solid var(--aw-border); border-radius: 12px;
+    box-shadow: 0 1px 4px rgba(130, 80, 30, .05);
+  }
+  .aw-brand { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .aw-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .aw-title {
+    font-size: 20px; font-weight: 800; color: var(--aw-accent);
+    letter-spacing: .3px; line-height: 1.25;
+  }
+  .aw-sub { color: var(--aw-text-sub); font-size: 13px; line-height: 1.4; }
+  .aw-status-group {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .aw-badge {
-      background:#fdf0dd; border:1px solid #e8cfae; color:#b45309;
-      border-radius:6px; padding:2px 8px; font-size:12px; font-weight:600;
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #fdf0dd; border: 1px solid var(--aw-border-strong);
+    color: var(--aw-accent); border-radius: 999px;
+    padding: 3px 10px; font-size: 12.5px; font-weight: 600;
+    white-space: nowrap; line-height: 1.35;
   }
-  .aw-red { color:#c2410c; }
-  .aw-green { color:#15803d; }
-  .aw-num { font-size:26px; font-weight:800; color:#7c2d12; }
+  .aw-badge-live {
+    background: var(--aw-dn-bg); border-color: var(--aw-dn-bd);
+    color: var(--aw-dn-text);
+  }
+  .aw-badge-snap {
+    background: #fef3c7; border-color: #f59e0b;
+    color: #92400e;
+  }
+  .aw-badge-neutral {
+    background: var(--aw-surface); border-color: var(--aw-border);
+    color: var(--aw-text-sub);
+  }
 
-  /* 卡片 */
+  /* ===== 工具条（视图模式 + 自动刷新 + 退出） ===== */
+  .st-key-aw_ctrl_bar {
+    margin-bottom: 6px !important;
+  }
+  .st-key-aw_ctrl_bar [data-testid="stBaseButton-secondary"],
+  .st-key-aw_ctrl_bar button {
+    min-height: 38px !important;
+  }
+
+  /* ===== 紧凑响应式 KPI 栅格 ===== */
+  .aw-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin: 4px 0 8px;
+  }
+  .aw-kpi-card {
+    background: var(--aw-surface);
+    border: 1px solid var(--aw-border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-width: 0;
+    box-shadow: 0 1px 2px rgba(130, 80, 30, .04);
+  }
+  .aw-kpi-card.aw-kpi-regime {
+    background: linear-gradient(120deg, #fffaf2 0%, #fdf1e0 100%);
+    border-color: var(--aw-border-strong);
+  }
+  .aw-kpi-label {
+    font-size: 12.5px; font-weight: 600; color: var(--aw-text-sub);
+    line-height: 1.3; margin-bottom: 4px;
+  }
+  .aw-kpi-val {
+    font-size: 24px; font-weight: 800; color: #7c2d12;
+    font-variant-numeric: tabular-nums; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .aw-kpi-sub {
+    font-size: 12.5px; color: var(--aw-text-muted); margin-top: 3px;
+    line-height: 1.35;
+  }
+
+  /* ===== 漏斗与扫描元信息条 ===== */
+  .aw-funnel-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 6px 14px;
+    background: var(--aw-surface); border: 1px solid var(--aw-border);
+    border-radius: 10px; padding: 8px 14px; margin-bottom: 10px;
+    font-size: 13px; color: var(--aw-text-sub); line-height: 1.45;
+  }
+  .aw-funnel-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .aw-funnel-bar b { color: #7c2d12; font-variant-numeric: tabular-nums; }
+  .aw-funnel-bar .aw-hit { color: var(--aw-dn-text); font-weight: 700; }
+  .aw-funnel-meta { font-size: 12.5px; color: var(--aw-text-muted); }
+
+  /* ===== 涨跌幅高对比胶囊 ===== */
+  .aw-chg {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 2px 8px; border-radius: 6px; font-weight: 700;
+    font-size: 13px; font-variant-numeric: tabular-nums;
+    white-space: nowrap; line-height: 1.35;
+  }
+  .aw-chg-up { background: var(--aw-up-bg); color: var(--aw-up-text); border: 1px solid var(--aw-up-bd); }
+  .aw-chg-dn { background: var(--aw-dn-bg); color: var(--aw-dn-text); border: 1px solid var(--aw-dn-bd); }
+  .aw-chg-flat { background: #f5efe6; color: #5c4330; border: 1px solid var(--aw-border); }
+
+  /* ===== 通用卡片与高亮标的卡（深赤陶琥珀渐变 + 纯白字 >=5.0:1） ===== */
   .aw-card {
-      background:#fffdf9; border:1px solid #ecd9c2; border-radius:10px;
-      padding:10px 12px; margin-bottom:8px;
-      box-shadow:0 1px 3px rgba(180,120,60,.05);
+    background: var(--aw-surface); border: 1px solid var(--aw-border);
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+    box-shadow: 0 1px 3px rgba(130, 80, 30, .05);
   }
-  /* 选中的观察类型：暖橙渐变高亮 */
-  .aw-card.on {
-      border: 1px solid rgba(255, 255, 255, .45);
-      background: linear-gradient(100deg, #fbbf24 0%, #f97316 52%, #dc2626 100%);
-      box-shadow: 0 4px 18px rgba(234, 88, 12, .28),
-                  0 0 0 1px rgba(255, 255, 255, .25) inset,
-                  0 1px 0 rgba(255, 255, 255, .35) inset;
+  .aw-hero-card {
+    background: linear-gradient(115deg, #9a3412 0%, #b45309 60%, #7c2d12 100%);
+    border: 1px solid #7c2d12; border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 12px; color: #ffffff;
+    box-shadow: 0 6px 20px rgba(154, 52, 18, .22);
   }
-  .aw-card.on .aw-card-idx { color:#fffaf0; text-shadow:0 1px 2px rgba(120,50,0,.35); }
-  .aw-card.on .aw-card-name { color:#ffffff; text-shadow:0 1px 3px rgba(120,50,0,.35); }
-  .aw-card.on .aw-tag {
-      background:rgba(255,255,255,.28); border-color:rgba(255,255,255,.65); color:#ffffff;
+  .aw-hero-top {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px; margin-bottom: 8px;
   }
-  .aw-card.on .aw-desc { color:rgba(255,255,255,.95) !important; }
-  .aw-card.on .aw-done { color:#ffffff; font-weight:700; text-shadow:0 1px 2px rgba(120,50,0,.3); }
+  .aw-hero-name {
+    font-size: 20px; font-weight: 800; color: #ffffff;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .aw-hero-code {
+    background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .4);
+    color: #ffffff; border-radius: 6px; padding: 1px 8px;
+    font-size: 13px; font-weight: 700; font-family: ui-monospace, Menlo, monospace;
+  }
+  .aw-hero-price-box {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .aw-hero-price {
+    font-size: 20px; font-weight: 800; color: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+  .aw-hero-meta {
+    font-size: 13px; color: rgba(255, 255, 255, .94);
+    line-height: 1.55; margin-top: 4px;
+  }
+  .aw-hero-reason {
+    margin-top: 8px; padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, .24);
+    font-size: 13px; color: #ffffff; line-height: 1.5;
+  }
 
-  .aw-card-idx { color:#d97706; font-weight:800; margin-right:6px; }
-  .aw-card-name { color:#5c3a21; font-weight:700; }
-  .aw-tag {
-      background:#fef3c7; border:1px solid #fcd34d; color:#92400e;
-      border-radius:5px; padding:0 6px; font-size:11px; margin-left:6px; font-weight:600;
+  /* ===== 标的拆解明细网格 ===== */
+  .aw-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px; margin-bottom: 10px;
   }
-  .aw-desc { color:#9a7b5f; font-size:12px; margin-top:4px; }
-  .aw-done { color:#15803d; font-size:12px; }
-
-  /* 漏斗 */
-  .aw-funnel {
-      display:flex; gap:6px; align-items:center; flex-wrap:wrap;
-      font-size:12px; color:#9a7b5f;
+  .aw-detail-item {
+    background: var(--aw-surface); border: 1px solid var(--aw-border);
+    border-radius: 10px; padding: 9px 11px; min-width: 0;
   }
-  .aw-funnel b { color:#7c2d12; }
+  .aw-detail-k { font-size: 12.5px; color: var(--aw-text-sub); font-weight: 600; }
+  .aw-detail-v {
+    font-size: 18px; font-weight: 800; color: #7c2d12;
+    font-variant-numeric: tabular-nums; margin-top: 2px; line-height: 1.25;
+  }
+  .aw-detail-sub { font-size: 12px; color: var(--aw-text-muted); margin-top: 2px; line-height: 1.35; }
 
-  /* 因子条 */
+  .aw-risk-box {
+    background: #fef7eb; border: 1px solid #e6c697; border-left: 4px solid var(--aw-accent-mid);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+    font-size: 13px; color: #4a2f18; line-height: 1.55;
+  }
+  .aw-risk-box b { color: var(--aw-accent); }
+
+  /* ===== 六维因子拆解 ===== */
+  .aw-factor-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
   .aw-factor {
-      background:#fffdf9; border:1px solid #ecd9c2; border-radius:8px;
-      padding:6px 8px; margin:3px 0; font-size:12px;
+    background: var(--aw-surface); border: 1px solid var(--aw-border);
+    border-radius: 10px; padding: 9px 11px; min-width: 0;
   }
-  .aw-factor .k { color:#b45309; }
-  .aw-factor .v { color:#d97706; font-weight:600; }
+  .aw-factor-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; margin-bottom: 5px;
+  }
+  .aw-factor-k { color: var(--aw-accent); font-weight: 700; }
+  .aw-factor-v { color: #7c2d12; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .aw-bar-track {
+    width: 100%; height: 8px; background: var(--aw-bar-track);
+    border-radius: 999px; overflow: hidden; margin-bottom: 5px;
+  }
+  .aw-bar-fill {
+    height: 100%; background: var(--aw-bar-fill); border-radius: 999px;
+  }
+  .aw-factor-tip {
+    color: var(--aw-text-sub); font-size: 12.5px; line-height: 1.45;
+  }
 
-  /* 运行日志 */
+  /* ===== 财务因子条 ===== */
+  .aw-fin-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px; margin-top: 8px;
+  }
+  .aw-fin-chip {
+    background: var(--aw-surface-alt); border: 1px solid var(--aw-border);
+    border-radius: 8px; padding: 6px 8px; font-size: 12.5px;
+  }
+  .aw-fin-chip .fk { color: var(--aw-text-sub); display: block; }
+  .aw-fin-chip .fv { color: #7c2d12; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* ===== 策略卡片栅格 ===== */
+  .aw-strat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px; margin: 6px 0 10px;
+  }
+  .aw-strat-card {
+    background: var(--aw-surface); border: 1px solid var(--aw-border);
+    border-radius: 12px; padding: 12px 14px; min-width: 0;
+    box-shadow: 0 1px 3px rgba(130, 80, 30, .05);
+  }
+  .aw-strat-card.on {
+    border-color: #9a3412;
+    background: linear-gradient(120deg, #9a3412 0%, #b45309 75%, #7c2d12 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(154, 52, 18, .22);
+  }
+  .aw-strat-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; flex-wrap: wrap; margin-bottom: 5px;
+  }
+  .aw-strat-title {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 15px; font-weight: 800; color: var(--aw-text);
+  }
+  .aw-strat-card.on .aw-strat-title { color: #ffffff; }
+  .aw-strat-idx {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 22px; height: 22px; border-radius: 6px;
+    background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 800;
+  }
+  .aw-strat-card.on .aw-strat-idx {
+    background: rgba(255, 255, 255, .2); color: #ffffff;
+  }
+  .aw-strat-tag {
+    background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+    border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 700;
+  }
+  .aw-strat-card.on .aw-strat-tag {
+    background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .5); color: #ffffff;
+  }
+  .aw-strat-count {
+    font-size: 13px; font-weight: 700; color: var(--aw-dn-text);
+    white-space: nowrap;
+  }
+  .aw-strat-card.on .aw-strat-count { color: #ffffff; }
+  .aw-strat-desc { font-size: 13px; color: var(--aw-text); margin-top: 3px; line-height: 1.45; }
+  .aw-strat-rule { font-size: 12.5px; color: var(--aw-text-sub); margin-top: 4px; line-height: 1.45; }
+  .aw-strat-card.on .aw-strat-desc,
+  .aw-strat-card.on .aw-strat-rule { color: rgba(255, 255, 255, .94); }
+
+  /* ===== 移动端 / 卡片视图：标的卡片列表 ===== */
+  .aw-stock-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 6px 0 10px;
+  }
+  .aw-stock-card {
+    background: var(--aw-surface); border: 1px solid var(--aw-border);
+    border-radius: 12px; padding: 12px 13px; min-width: 0;
+    box-shadow: 0 1px 3px rgba(130, 80, 30, .05);
+  }
+  .aw-sc-top {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 8px; margin-bottom: 8px;
+  }
+  .aw-sc-id { min-width: 0; }
+  .aw-sc-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .aw-sc-name { font-size: 16px; font-weight: 800; color: var(--aw-text); line-height: 1.25; }
+  .aw-sc-code {
+    font-size: 12.5px; color: var(--aw-text-sub);
+    font-family: ui-monospace, Menlo, monospace; font-weight: 600;
+  }
+  .aw-sc-strat {
+    display: inline-block; margin-top: 4px;
+    background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+    border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 700;
+  }
+  .aw-sc-price-col {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0;
+  }
+  .aw-sc-price {
+    font-size: 16px; font-weight: 800; color: var(--aw-text);
+    font-variant-numeric: tabular-nums; line-height: 1.2;
+  }
+  .aw-sc-metrics {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px; padding: 8px 0;
+    border-top: 1px solid #f2e4d3; border-bottom: 1px solid #f2e4d3;
+    margin-bottom: 8px;
+  }
+  .aw-sc-m { min-width: 0; }
+  .aw-sc-mk { font-size: 12px; color: var(--aw-text-sub); line-height: 1.25; }
+  .aw-sc-mv {
+    font-size: 14px; font-weight: 800; color: #7c2d12;
+    font-variant-numeric: tabular-nums; line-height: 1.3; margin-top: 2px;
+  }
+  .aw-sc-tags {
+    display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px;
+  }
+  .aw-sc-pill {
+    background: var(--aw-surface-alt); border: 1px solid var(--aw-border);
+    color: var(--aw-text-sub); border-radius: 6px;
+    padding: 2px 7px; font-size: 12px; font-weight: 600; line-height: 1.35;
+  }
+  .aw-sc-reason {
+    font-size: 13px; color: #4a3525; line-height: 1.5;
+    word-break: break-word;
+  }
+
+  /* ===== 运行日志 ===== */
   .aw-log {
-      background:#fbf4ea; border:1px solid #ecd9c2; border-radius:8px;
-      padding:8px; font-family:ui-monospace,Menlo,monospace; font-size:11.5px;
-      color:#8a6a4d; max-height:240px; overflow:auto; line-height:1.6;
+    background: #fbf3e8; border: 1px solid var(--aw-border); border-radius: 10px;
+    padding: 10px 12px; font-family: ui-monospace, Menlo, monospace;
+    font-size: 12.5px; color: #4a3525; max-height: 280px; overflow: auto;
+    line-height: 1.65;
+  }
+  .aw-log-t { color: var(--aw-text-muted); margin-right: 6px; }
+
+  /* ===== 页脚 ===== */
+  .aw-footer {
+    margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--aw-border);
+    font-size: 12.5px; color: var(--aw-text-muted); line-height: 1.55;
   }
 
-  /* 信号行 */
-  .aw-sig {
-      display:grid; grid-template-columns: 52px 86px 1fr 66px 60px 46px;
-      gap:8px; padding:5px 6px; border-bottom:1px solid #f0e2d0;
-      font-size:12.5px; align-items:center;
-  }
-  .aw-sig:hover { background:#fdf4e8; }
-  .aw-sig .t { color:#a68b71; }
-  .aw-sig .c { color:#7d6a56; }
-  .aw-sig .n { color:#5c3a21; font-weight:600; }
-  .aw-sig .p { color:#c2410c; text-align:right; }
-  .aw-sig .s { color:#b45309; text-align:right; }
-
-  /* 指标 */
-  div[data-testid="stMetricValue"] { color:#7c2d12 !important; }
-  div[data-testid="stMetricLabel"] p { color:#9a7b5f !important; }
-
-  /* --- 控件统一（暖色） --- */
+  /* ===== Streamlit 原生控件暖色统一（消除默认鲜红 #ff4b4b） ===== */
   div[data-baseweb="select"] > div,
   div[data-baseweb="input"] > div,
   .stTextInput input, .stNumberInput input {
-      background:#fffdf9 !important; color:#4a3728 !important;
-      border-color:#e2cbb0 !important;
+    background: var(--aw-surface) !important;
+    color: var(--aw-text) !important;
+    border-color: var(--aw-border-strong) !important;
+    font-size: 14px !important;
   }
-  div[data-baseweb="select"] span, div[data-baseweb="select"] div { color:#4a3728 !important; }
+  div[data-baseweb="select"] span, div[data-baseweb="select"] div { color: var(--aw-text) !important; }
   div[data-baseweb="popover"] ul, div[data-baseweb="menu"] {
-      background:#fffdf9 !important; color:#4a3728 !important;
+    background: var(--aw-surface) !important; color: var(--aw-text) !important;
   }
-  div[data-baseweb="menu"] li:hover { background:#fdf0dd !important; }
+  div[data-baseweb="menu"] li:hover { background: #fdf0dd !important; }
   .stMultiSelect div[data-baseweb="tag"] {
-      background:#fef3c7 !important; color:#92400e !important;
+    background: #fef3c7 !important; color: #92400e !important;
   }
-  label, .stMarkdown p, .stCaptionContainer, p, span, div { color:inherit; }
-  .stSlider [data-baseweb="slider"] div[role="slider"] { background:#ea7317 !important; }
+  .stSlider [data-baseweb="slider"] div[role="slider"] {
+    background: #b45309 !important; border-color: #9a3412 !important;
+  }
+  .stSlider [data-testid="stSliderThumbValue"] { color: #9a3412 !important; font-weight: 700 !important; }
+  /* Segmented control 暖色选中态 */
+  [data-testid="stBaseButton-segmented_controlActive"],
+  [data-testid="stSegmentedControl"] button[aria-pressed="true"] {
+    background: #fef3c7 !important;
+    color: #9a3412 !important;
+    border-color: #b45309 !important;
+    font-weight: 700 !important;
+  }
+  [data-testid="stBaseButton-segmented_controlActive"] p,
+  [data-testid="stSegmentedControl"] button[aria-pressed="true"] p {
+    color: #9a3412 !important;
+  }
+  /* Toggle 开关暖色激活态 */
+  [data-testid="stToggle"] label > div:first-child:has(input:checked),
+  [data-testid="stCheckbox"] label > div:first-child:has(input:checked) {
+    background-color: #b45309 !important;
+  }
+  label, [data-testid="stWidgetLabel"] p {
+    color: #5c3a21 !important; font-weight: 600 !important; font-size: 13.5px !important;
+  }
+  .stCaptionContainer p, .stCaptionContainer span {
+    color: var(--aw-text-muted) !important; font-size: 13px !important;
+  }
+  h1, h2, h3, h4, h5, h6 { color: #7c2d12 !important; }
+  hr { border-color: var(--aw-border); }
+  details, .stAlert { background: #fbf4ea !important; color: var(--aw-text) !important; }
+  code { background: #f6e3ce !important; color: #7c2d12 !important; }
 
-  /* 表格（暖色） */
-  .stDataFrame { border:1px solid #ecd9c2; border-radius:8px; }
-  .stDataFrame div[role="columnheader"], .stDataFrame thead tr th {
-      background:#f9eddc !important; color:#8a6a4d !important;
+  /* Tabs 暖色统一（Streamlit 1.68 使用 [role="tab"]） */
+  [role="tab"] {
+    min-height: 44px !important;
+    padding: 8px 12px !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: var(--aw-text-sub) !important;
   }
-  .stDataFrame tbody tr:nth-child(even) { background:#fffdf9 !important; }
-  .stDataFrame tbody tr:nth-child(odd) { background:#fdf6ec !important; }
+  [role="tab"][aria-selected="true"],
+  [role="tab"][aria-selected="true"] p {
+    color: var(--aw-accent) !important;
+  }
+  [data-baseweb="tab-highlight"] {
+    background-color: var(--aw-accent) !important;
+  }
 
-  h1,h2,h3,h4,h5,h6 { color:#7c2d12 !important; }
-  hr { border-color:#f0e2d0; }
-  details, .stAlert { background:#fdf6ec !important; color:#4a3728 !important; }
-  .stFormSubmitButton button {
-      background:linear-gradient(95deg,#f0932b,#e8622c) !important;
-      color:#fff !important; border:none !important; font-weight:700 !important;
-  }
-  .stFormSubmitButton button p { color:#fff !important; }
-  code { background:#f6e3ce !important; color:#8a4b12 !important; }
+  /* ===== 双套 UI 自动响应式切换（默认自动模式） ===== */
+  @media (max-width: 768px) {
+    [class*="st-key-aw_desktop_"] { display: none !important; }
 
-  /* --- 消除顶部空白 --- */
-  header[data-testid="stHeader"] {
-      display:none !important; height:0 !important; min-height:0 !important;
-  }
-  div[data-testid="stToolbar"] { display:none !important; }
-  div[data-testid="stDecoration"] { display:none !important; }
-  #MainMenu { display:none !important; }
-  footer { display:none !important; }
-  .stApp > header { display:none !important; }
-  section.main > div.block-container,
-  div.block-container {
-      padding-top:0.4rem !important;
-      padding-bottom:0.5rem !important;
-      max-width:100% !important;
-  }
-  .stAppViewContainer { padding-top:0 !important; }
-  .stAppViewBlockContainer { padding-top:0.4rem !important; }
+    section.main > div.block-container,
+    div.block-container {
+      padding: 0.45rem 0.7rem 1.2rem !important;
+    }
+    .stAppViewBlockContainer { padding-top: 0.45rem !important; }
 
-  /* 表格居中 */
-  div[data-testid="stDataFrame"] [role="gridcell"],
-  div[data-testid="stDataFrame"] [role="columnheader"] {
-      text-align: center !important;
+    /* 手机顶栏紧凑 */
+    .aw-topbar { padding: 9px 12px; gap: 5px; margin-bottom: 4px; }
+    .aw-title { font-size: 17px; }
+    .aw-sub { display: none; }
+    .aw-status-group { justify-content: flex-start; gap: 6px; }
+    .aw-badge { font-size: 12.5px; padding: 2px 8px; }
+
+    /* 手机 2 列超紧凑 KPI（卡片 1-4 省去冗余副标题，第 5 卡保留实时上涨/闸门数据） */
+    .aw-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px; margin: 2px 0 6px;
+    }
+    .aw-kpi-card { padding: 7px 10px; }
+    .aw-kpi-card:not(.aw-kpi-regime) .aw-kpi-sub { display: none; }
+    .aw-kpi-label { font-size: 12.5px; margin-bottom: 2px; }
+    .aw-kpi-val { font-size: 20px; }
+    .aw-kpi-sub { font-size: 12.5px; }
+    .aw-kpi-card.aw-kpi-regime {
+      grid-column: 1 / -1;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 6px; padding: 8px 11px;
+    }
+    .aw-kpi-card.aw-kpi-regime .aw-kpi-label { margin-bottom: 0; }
+    .aw-kpi-card.aw-kpi-regime .aw-kpi-val { font-size: 17px; }
+    .aw-kpi-card.aw-kpi-regime .aw-kpi-sub { margin-top: 0; }
+
+    /* 手机漏斗条精简紧凑 */
+    .aw-funnel-bar { padding: 7px 10px; font-size: 12.5px; gap: 3px; margin-bottom: 6px; }
+    .aw-funnel-meta { font-size: 12.5px; }
+
+    /* 手机单列卡片（4 项核心指标同行展示，单卡更紧凑） */
+    .aw-stock-list { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+    .aw-sc-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 7px 0; }
+    .aw-sc-mk { font-size: 12px; }
+    .aw-sc-mv { font-size: 13.5px; }
+    .aw-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .aw-factor-grid { grid-template-columns: minmax(0, 1fr); }
+    .aw-strat-grid { grid-template-columns: minmax(0, 1fr); }
+    .aw-fin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    /* 手机 4 个 Tab 齐平不溢出 */
+    [data-baseweb="tab-list"] { gap: 4px !important; }
+    [role="tab"] {
+      min-height: 44px !important;
+      padding: 6px 6px !important;
+      font-size: 13px !important;
+    }
+
+    /* 手机触控目标 >= 44px & 字号 >= 13px */
+    .stButton button,
+    [data-testid="stBaseButton-secondary"],
+    [data-testid="stBaseButton-primary"],
+    [data-testid="stExpander"] summary,
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="input"] > div,
+    .stTextInput input {
+      min-height: 44px !important;
+      font-size: 14px !important;
+    }
+    [data-testid="stSegmentedControl"] button {
+      min-height: 40px !important;
+      padding: 4px 9px !important;
+      font-size: 13px !important;
+    }
+    [data-testid="stToggle"] {
+      min-height: 40px !important;
+      display: flex !important;
+      align-items: center !important;
+    }
+    .aw-log { font-size: 13px; }
   }
-</style>
-"""
+
+  @media (min-width: 769px) {
+    [class*="st-key-aw_mobile_"] { display: none !important; }
+  }
+</style>"""
 st.markdown(CSS, unsafe_allow_html=True)
 
 
 # ==========================================================
-# 读取数据
+# 数据与工具函数（仅做展示辅助，不改动策略/数据口径）
 # ==========================================================
+def _esc(val: object) -> str:
+    return _html.escape("" if val is None else str(val))
+
+
+def _num(val: object, fmt: str = "{:.2f}", default: str = "-") -> str:
+    if val is None or val == "":
+        return default
+    try:
+        f = float(val)
+        if math.isnan(f) or math.isinf(f):
+            return default
+        return fmt.format(f)
+    except (TypeError, ValueError):
+        return default
+
+
+def _chg_pill(val: object) -> str:
+    try:
+        f = float(val)
+        if math.isnan(f):
+            return '<span class="aw-chg aw-chg-flat">-</span>'
+    except (TypeError, ValueError):
+        return '<span class="aw-chg aw-chg-flat">-</span>'
+    if f > 0:
+        cls = "aw-chg-up"
+    elif f < 0:
+        cls = "aw-chg-dn"
+    else:
+        cls = "aw-chg-flat"
+    return f'<span class="aw-chg {cls}">{f:+.2f}%</span>'
+
+
+def _freshness_badge(scan_time: str) -> str:
+    """诚实反映数据新鲜度：15 分钟内标「近期更新」，否则标「快照」+ 时间。"""
+    short_t = scan_time[5:16] if len(scan_time) >= 16 else (scan_time or "-")
+    if scan_time:
+        try:
+            dt = datetime.strptime(scan_time[:19], "%Y-%m-%d %H:%M:%S")
+            age = abs((datetime.now() - dt).total_seconds())
+            if age <= 900:
+                return f'<span class="aw-badge aw-badge-live">● 近期更新 {short_t}</span>'
+        except Exception:
+            pass
+    return f'<span class="aw-badge aw-badge-snap">● 快照 {short_t}</span>'
+
+
 @st.cache_data(ttl=1.0, show_spinner=False)
 def load_latest(mtime: float) -> dict | None:
     try:
@@ -211,251 +628,14 @@ def _mtime() -> float:
         return 0.0
 
 
-# ==========================================================
-# 访问口令（登录门，未配置口令时不拦截）
-# ==========================================================
-from engine.web_auth import require_login  # noqa: E402
+def _sync_state(src: str, dst: str) -> None:
+    st.session_state[dst] = st.session_state[src]
 
-if not require_login(st):
-    st.stop()
-
-data = load_latest(_mtime())
-# 实测指标（来自 .env，pusher 合并后经 main.py 写入 latest.json）
-_m = (data.get("metrics") or {}) if isinstance(data, dict) else {}
 
 # ==========================================================
-# 顶部标题条
+# AgGrid 桌面宽表渲染（修复列宽读取、固定首列、零无故溢宽）
 # ==========================================================
-refresh = 3
-mode = "3s"
-left, right = st.columns([3, 1])
-with left:
-    st.markdown(
-        f"""<div class="aw-head">
-        <div>
-          <div class="aw-title">大牛 · 信号观察台 <span class="aw-badge">观察</span></div>
-          <div class="aw-sub">实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议</div>
-        </div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-_day_badge = ('<span class="aw-badge">当天有效</span>'
-              if st.session_state.get("aw_day_pass") else "")
-with right:
-    st.markdown(
-        f"""<div class="aw-head" style="justify-content:flex-end; gap:8px">
-          <span class="aw-badge">{mode}</span>
-          <span class="aw-badge aw-red">● 运行中</span>
-          <span class="aw-badge">{data.get('today',{}).get('rounds',0)} 轮</span>
-          {_day_badge}
-        </div>""",
-        unsafe_allow_html=True,
-    )
-    # 退出登录（清除会话与「当天有效」记录）
-    if st.session_state.get("aw_authed"):
-        if st.button("退出登录", key="aw_logout", width="stretch"):
-            try:
-                from engine.web_auth import clear_day_pass
-                clear_day_pass()
-            except Exception:
-                pass
-            st.session_state.pop("aw_authed", None)
-            st.session_state.pop("aw_day_pass", None)
-            st.rerun()
-
-if data is None:
-    st.warning("暂无扫描结果。先运行：`python main.py --once`")
-    st.stop()
-
-# ==========================================================
-# 状态指标
-# ==========================================================
-today = data.get("today", {})
-m1, m2, m3, m4, m5 = st.columns(5)
-reg = (data.get("stats") or {}).get("regime") or {}
-rg_name = {"bull": "牛市", "range": "震荡", "weak": "偏弱", "bear": "熊市"}.get(reg.get("regime"), "未知")
-m1.metric("本轮观察", f"{data.get('count',0)}", help="本轮符合观察条件的标的数")
-m2.metric("全市场", f"{data.get('universe',0):,}")
-m3.metric("漏斗候选", f"{data.get('funnel',0):,}")
-m4.metric("今日观察", f"{today.get('signals',0):,}")
-rg_action = {"bull": "可满仓", "range": "半仓观察", "weak": "半仓",
-             "bear": "空仓观察"}.get(reg.get("regime"), "观望")
-m5.metric(f"市场 {rg_name}", rg_action,
-          help=f"上涨家数 {reg.get('up_ratio',0)*100:.0f}% · 闸门 {reg.get('gate',1)}"
-               f" · 11年回测：5日持有效，熊市需空仓")
-
-st.caption(
-    f"数据源 `{data.get('source','')}` · 扫描耗时 {data.get('elapsed','-')}s · "
-    f"最近扫描 {data.get('time','-')} · 第 {today.get('rounds',0)} 轮"
-)
-
-# 漏斗流水线
-st.markdown(
-    f"""<div class="aw-card"><div class="aw-funnel">
-      <b>{data.get('universe',0):,}</b> 全市场 →
-      <b>{data.get('funnel',0):,}</b> 基础过关 →
-      <b>{data.get('checked',0):,}</b> 结构检查 →
-      <b class="aw-green">{data.get('count',0):,}</b> 观察中 →
-      <b>{today.get('deleted',0):,}</b> 剔除 ·
-      单轮 <b>{data.get('elapsed','-')}s</b>
-    </div></div>""",
-    unsafe_allow_html=True,
-)
-
-rows = data.get("rows", [])
-st_stats = data.get("strategies", [])
-
-body_l, body_r = st.columns([1, 2])
-
-# ==========================================================
-# 左栏：结构类型卡片
-# ==========================================================
-with body_l:
-    _CN_NUM = {1: "一", 2: "二", 3: "三", 4: "四", 5: "五",
-               6: "六", 7: "七", 8: "八", 9: "九", 10: "十"}
-    st.markdown(f"#### {_CN_NUM.get(len(st_stats), len(st_stats))} 个观察类型")
-    # 有命中的观察类型才高亮（橙粉渐变）
-    for s in st_stats:
-        on = "on" if s["count"] > 0 else ""
-        st.markdown(
-            f"""<div class="aw-card {on}">
-              <span class="aw-card-idx">{s['order']}</span>
-              <span class="aw-card-name">{s['name']}</span>
-              <span class="aw-tag">{s['tag']}</span>
-              <div class="aw-desc">{s['desc']}</div>
-              <div class="aw-desc" style="color:#b09274">{s['rule']}</div>
-              <div class="aw-done">本轮符合 {s['count']} · 累计处理 {today.get('processed',0):,}</div>
-            </div>""",
-            unsafe_allow_html=True,
-        )
-
-# ==========================================================
-# 右栏：当前标的 + 因子拆解 + 战报 + 日志
-# ==========================================================
-with body_r:
-    c1, c2 = st.columns([1, 1])
-
-    with c1:
-        st.markdown("#### 当前标的")
-        if rows:
-            cur = rows[0]
-            st.markdown(
-                f"""<div class="aw-card on">
-                  <div style="font-size:18px;font-weight:800;color:#5c3a21">
-                    {cur['name']} <span class="aw-badge">{cur['code']}</span>
-                  </div>
-                  <div class="aw-desc">价格 {cur['price']} · 涨幅
-                    <span class="{'aw-red' if cur['change_pct']>=0 else 'aw-green'}">
-                    {cur['change_pct']:+.2f}%</span> · 换手 {cur['turnover']:.2f}%</div>
-                  <div class="aw-desc">类型 {cur['strategy']} · 形态 {cur['shape']}</div>
-                  <div class="aw-desc" style="color:#a68b71">{cur['reason']}</div>
-                </div>""",
-                unsafe_allow_html=True,
-            )
-            cc1, cc2, cc3 = st.columns(3)
-            cc1.metric("形态强度", f"{cur['score']:.2f}", help="形态结构强度 0~5，仅作描述不构成建议")
-            cc2.metric("截面相对位", f"{cur.get('cs_score',0):.2f}", help="同池截面相对位置 0~5")
-            cc3.metric("关注度", f"{cur.get('final',cur['score']):.2f}", help="综合关注度 0~6，仅表示值得多看一眼，不代表买入建议")
-            if cur.get("pred_vol") is not None:
-                vc1, vc2 = st.columns(2)
-                vc1.metric("次日预期振幅", f"{cur['pred_vol']:.2f}%",
-                           help="波动率模型预测（IC 0.656 / ICIR 9.87）。仅描述风险大小，不预测涨跌方向")
-                vc2.metric("波动风险", f"{cur.get('risk_icon','')} {cur.get('risk_tag','-')}",
-                           help="按当日截面分位判定")
-                # ---- 止损宽度提示（风险提示，不参与交易决策）----
-                _pv = float(cur["pred_vol"])
-                _hint = []
-                for _sl in (3, 5, 8, 10):
-                    # 单日振幅若达到该止损幅度，一天内就可能触及
-                    _p = "高" if _pv >= _sl else ("中" if _pv >= _sl * 0.6 else "低")
-                    _hint.append(f"-{_sl}%：{_p}")
-                _warn = "⚠️" if _pv >= 5 else ("▲" if _pv >= 3 else "▽")
-                st.caption(
-                    f"{_warn} 止损被扫风险 · 预期日振幅 {_pv:.2f}%相当幅度上 → "
-                    + "　".join(_hint)
-                    + "　（风险提示，不构成买卖建议）"
-                )
-            if cur.get("intraday_score") is not None:
-                ic1, ic2 = st.columns(2)
-                ic1.metric("日内强度", f"{cur['intraday_strength']:+.2f}%",
-                           help="close/vwap-1。实测反向有效：越弱次日越易反弹")
-                ic2.metric("日内状态", f"{cur.get('intraday_icon','')} {cur.get('intraday_tag','-')}",
-                           help="日内状态描述")
-        else:
-            st.info("本轮无观察对象")
-
-    with c2:
-        st.markdown("#### 六维拆解（描述性）")
-        if rows:
-            fac = cur.get("fac_scores", {})
-            notes = cur.get("fac_notes", {})
-            cn = {"capital": "资金", "daily": "日线", "cycle": "周期",
-                  "theme": "题材", "pattern": "形态", "ma": "均线"}
-            html = []
-            for k in ("capital", "daily", "cycle", "theme", "pattern", "ma"):
-                v = float(fac.get(k, 0))
-                tip = notes.get(k, "") or "-"
-                bar = int(round(v / 5 * 10))
-                html.append(
-                    f'<div class="aw-factor"><span class="k">{cn[k]}</span> '
-                    f'<span class="v">{v:.1f}/5</span> '
-                    f'<span style="color:#e8d5bd">{"█"*bar}{"░"*(10-bar)}</span>'
-                    f'<div style="color:#b09274;font-size:11px">{tip}</div></div>'
-                )
-            cs = {k: cur.get(f"cs_{k}", None) for k in
-                  ("low_vol", "low_rsi", "near_ma60", "trend_ok", "shrink", "mid_mom")}
-            cs_cn = {"low_vol": "低波动", "low_rsi": "超买约束", "near_ma60": "回踩深度",
-                     "trend_ok": "长趋势", "shrink": "缩量度", "mid_mom": "中期动量"}
-            cs_html = [
-                '<div class="aw-card" style="margin-top:6px">'
-                '<div style="color:#b45309;font-size:12px;margin-bottom:4px">'
-                f'截面因子（同池百分位 · 实测IC {_m.get("cross_sec_ic","+0.0495")}）</div>'
-            ]
-            for k, v in cs.items():
-                if v is None:
-                    continue
-                bar = int(round(float(v) / 5 * 10))
-                cs_html.append(
-                    f'<div style="font-size:11.5px;color:#9a7b5f;margin:2px 0">'
-                    f'{cs_cn[k]} <span style="color:#e8d5bd">{"█"*bar}{"░"*(10-bar)}</span> '
-                    f'<span style="color:#d97706">{float(v):.1f}</span></div>'
-                )
-            cs_html.append("</div>")
-            st.markdown("".join(html) + "".join(cs_html), unsafe_allow_html=True)
-
-    st.markdown("#### 当日汇总")
-    b1, b2, b3 = st.columns(3)
-    b1.metric("今日观察", f"{today.get('signals',0):,}")
-    b2.metric("已处理", f"{today.get('processed',0):,}")
-    b3.metric("扫描轮次", f"{today.get('rounds',0)}")
-
-    st.markdown("#### 运行日志")
-    log_lines = data.get("log", [])[-18:]
-    log_html = "<br>".join(
-        f'<span style="color:#b09274">{x.get("t","")}</span> {x.get("msg","")}'
-        for x in log_lines
-    )
-    st.markdown(f'<div class="aw-log">{log_html}</div>', unsafe_allow_html=True)
-
-# ==========================================================
-# 观察记录
-# ==========================================================
-
-# 表格统一居中（glide-data-grid 为 canvas 渲染，CSS text-align 无效，只能用 column_config alignment）
-_C = "center"
-
-# ==========================================================
-# AgGrid 通用渲染（仅保留点表头排序 + 自动列宽）
-# ==========================================================
-from st_aggrid import AgGrid, GridOptionsBuilder, JsCode  # noqa: E402
-
-
 def _js_fmt(py_fmt: str) -> str:
-    """把 printf 风格的格式串转成 ag-grid 可用的 JS valueFormatter 表达式。
-
-    %.2f  -> 两位小数；%+.2f -> 带符号两位小数；%d 整数。
-    空值统一显示 "-"，避免 null/NaN 出现在单元格。
-    """
     body = "x.value"
     sign = py_fmt.startswith("%+")
     prec = 0
@@ -470,23 +650,37 @@ def _js_fmt(py_fmt: str) -> str:
         core = f"{body}.toFixed({prec})"
         if sign:
             core = f"({body}>=0?'+':'')+{core}"
-    return f"function(p){{var x={{value:p.value}};return (p.value===null||p.value===undefined||p.value==='')?'-':{core};}}"
+    return (
+        "function(p){var x={value:Number(p.value)};"
+        "return (p.value===null||p.value===undefined||p.value===''||isNaN(x.value))?'-':"
+        f"{core};}}"
+    )
 
 
-def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
-    """用 streamlit-aggrid 渲染表格。
+_CHG_STYLE_JS = JsCode(
+    "function(p){"
+    "var v=Number(p.value);"
+    "if(p.value===null||p.value===undefined||p.value===''||isNaN(v))return {textAlign:'center'};"
+    "if(v>0)return {textAlign:'center',color:'#b91c1c',fontWeight:'700'};"
+    "if(v<0)return {textAlign:'center',color:'#15803d',fontWeight:'700'};"
+    "return {textAlign:'center',color:'#5c4330'};"
+    "}"
+)
 
-    df        : 展示用的 DataFrame
-    col_defs  : {列名: {"header": 显示名, "fmt": "%.2f" 或 None, "width": int, "help": str}}
-    left_cols : 需要左对齐（长文本）的列，其余全部居中
-    """
+
+def _aggrid(
+    df: pd.DataFrame,
+    col_defs: dict,
+    height: int = 440,
+    key: str | None = None,
+    left_cols: tuple[str, ...] = ("reason",),
+    chg_cols: tuple[str, ...] = ("change_pct",),
+):
     gb = GridOptionsBuilder.from_dataframe(df)
-
-    # 默认列参数：只保留排序；关闭筛选、拖拽列宽、列分组等交互
     gb.configure_default_column(
         sortable=True,
         filter=False,
-        resizable=False,
+        resizable=True,
         editable=False,
         groupable=False,
     )
@@ -494,19 +688,30 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
     for col in df.columns:
         d = col_defs.get(col, {})
         is_left = col in left_cols
-        opts = {
+        opts: dict = {
             "header_name": d.get("header", col),
-            "cellStyle": {"textAlign": "left" if is_left else "center"},
             "headerClass": "aw-hdr-left" if is_left else "aw-hdr-center",
             "cellClass": "aw-cell-left" if is_left else "aw-cell-center",
             "sortable": True,
             "filter": False,
-            "resizable": False,
-            # 自动列宽：按本列内容与表头文字自适应，minWidth 兜底防止过窄
-            "autoSize": True,
-            "minWidth": d.get("minWidth", 70 if not is_left else 240),
+            "resizable": True,
         }
-        # ag-grid 的 valueFormatter 必须是可执行 JS；用 JsCode 包装（需 allow_unsafe_jscode）
+        if col in chg_cols:
+            opts["cellStyle"] = _CHG_STYLE_JS
+        else:
+            opts["cellStyle"] = {"textAlign": "left" if is_left else "center"}
+
+        if d.get("flex"):
+            opts["flex"] = d["flex"]
+            opts["minWidth"] = d.get("minWidth", 220 if is_left else 80)
+        elif d.get("width"):
+            opts["width"] = d["width"]
+            opts["minWidth"] = d.get("minWidth", min(d["width"], 68))
+        else:
+            opts["minWidth"] = d.get("minWidth", 220 if is_left else 78)
+
+        if d.get("pinned"):
+            opts["pinned"] = d["pinned"]
         if d.get("fmt"):
             opts["valueFormatter"] = JsCode(_js_fmt(d["fmt"]))
         if is_left:
@@ -517,26 +722,35 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
         gb.configure_column(col, **opts)
 
     grid_options = gb.build()
-    # 关闭所有列菜单/筛选入口，仅留表头点击排序
     grid_options.pop("floatingFilter", None)
     grid_options["suppressMovableColumns"] = True
-    # 注意：不要设 rowSelection=None，ag-grid 会在 isCheckboxSelection 里
-    # 读 null.checkboxLocation 直接抛 TypeError，整个组件白屏
+    grid_options["headerHeight"] = 40
+    grid_options["rowHeight"] = 38
+    # 不要设 rowSelection=None，避免 ag-grid 在 isCheckboxSelection 抛 TypeError
     grid_options.pop("rowSelection", None)
-    # 内容变动后按内容重新计算列宽（自动列宽生效的关键）
-    grid_options["onFirstDataRendered"] = JsCode(
-        "function(p){ p.api.autoSizeAllColumns(false); }"
-    )
-    grid_options["onGridSizeChanged"] = JsCode(
-        "function(p){ p.api.autoSizeAllColumns(false); }"
-    )
 
     custom_css = {
+        ".ag-root-wrapper": {
+            "border": "1px solid #e6d2b8",
+            "border-radius": "10px",
+            "background-color": "#fffdf9",
+        },
+        ".ag-header": {
+            "background-color": "#f7ead8",
+            "border-bottom": "1px solid #e6d2b8",
+        },
+        ".ag-header-cell-text": {
+            "color": "#5c3a21",
+            "font-weight": "700",
+            "font-size": "13px",
+        },
         ".ag-header-cell-label": {"justify-content": "center"},
         ".ag-header-cell.aw-hdr-left .ag-header-cell-label": {"justify-content": "flex-start"},
-        ".ag-cell": {"display": "flex", "align-items": "center"},
+        ".ag-row": {"background-color": "#fffdf9", "color": "#3b2617", "font-size": "13px"},
+        ".ag-row-odd": {"background-color": "#fdf7ef"},
+        ".ag-cell": {"display": "flex", "align-items": "center", "line-height": "1.45"},
         ".aw-cell-center": {"justify-content": "center"},
-        ".aw-cell-left": {"justify-content": "flex-start"},
+        ".aw-cell-left": {"justify-content": "flex-start", "padding-top": "6px", "padding-bottom": "6px"},
         ".ag-header-cell-menu-button": {"display": "none"},
         ".ag-header-cell-filter-button": {"display": "none"},
         ".ag-floating-filter": {"display": "none"},
@@ -547,7 +761,6 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
         gridOptions=grid_options,
         height=height,
         theme="streamlit",
-        # 仅启用 valueFormatter / autoSize 这两处本地构造的 JsCode，不接受外部输入
         allow_unsafe_jscode=True,
         update_mode="NO_UPDATE",
         data_return_mode="FILTERED_AND_SORTED",
@@ -557,225 +770,944 @@ def _aggrid(df, col_defs, height=380, key=None, left_cols=("reason",)):
         key=key,
     )
 
-# ==========================================================
-# 实测IC / ICIR（观察记录与历史观察记录共用）
-# 门槛取自沪深300成分股实测：IC>=0.0127 且 ICIR>=0.0893 双达标才展示
-# ==========================================================
-_sit = (_m.get("strategy_ic") or {})
-
-
-def _ic_pair(sid: str) -> tuple[str, str]:
-    """按策略取 (IC, ICIR)。双达标返回数值，否则 "-"。"""
-    if sid == "cross_sec":
-        ic_raw, icir_raw = _m.get("cross_sec_ic"), _m.get("cross_sec_icir")
-    else:
-        ic_raw, icir_raw = _sit.get(sid), _sit.get(f"{sid}_icir")
-    try:
-        ic_f, icir_f = float(ic_raw), float(icir_raw)
-    except (TypeError, ValueError):
-        return "-", "-"
-    if ic_f >= 0.0127 and icir_f >= 0.0893:
-        return f"{ic_f:+.4f}", f"{icir_f:+.4f}"
-    return "-", "-"
-
-
-def _ic_of(sid: str) -> str:
-    return _ic_pair(sid)[0]
-
-
-def _icir_of(sid: str) -> str:
-    return _ic_pair(sid)[1]
-
-
-st.markdown("---")
-st.markdown("#### 中长期观察（月线级 · 反向买弱 + 财务成长）")
-st.caption("实证：60日持有，反向Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。低位置+深回撤+高成长，仅供参考。")
-try:
-    import sys as _s
-    _s.path.insert(0, "/vol1/1000/docker/ai-watch")
-    from engine.lt_observation import build_observation
-    _lt = build_observation(20)
-    if _lt:
-        ltdf = pd.DataFrame(_lt)
-        ltdf.columns = ["代码","位置","26周动量%","回撤%","营收增速%","财务分","报告期","观察分"]
-        ltdf["代码"] = ltdf["代码"].astype(str).str.zfill(6)
-        with st.container():
-            # 列顺序：代码 / 位置 / 26周动量% / 回撤% / 营收增速% / 财务分 / 报告期 / 观察分
-            _lt_defs = {
-                "代码":      {"header": "代码",     "width": 90},
-                "位置":      {"header": "位置",     "fmt": "%.2f", "width": 90},
-                "26周动量%": {"header": "26周动量%", "fmt": "%.1f", "width": 110},
-                "回撤%":     {"header": "回撤%",    "fmt": "%.1f", "width": 100},
-                "营收增速%": {"header": "营收增速%", "fmt": "%.1f", "width": 110},
-                "财务分":    {"header": "财务分",   "fmt": "%.2f", "width": 100},
-                "报告期":    {"header": "报告期",   "width": 120},
-                "观察分":    {"header": "观察分",   "fmt": "%.3f", "width": 100},
-            }
-            _aggrid(ltdf, _lt_defs, height=360, key="grid_lt", left_cols=())
-    else:
-        st.info("中长期观察：财务数据不足")
-except Exception as _e:
-    st.caption(f"中长期观察暂不可用：{_e}")
-
-st.markdown("---")
-st.markdown(f"#### 观察记录 · {len(rows)} 条 · 全部在下")
-
-if rows:
-    df = pd.DataFrame(rows)
-    if "strategy_id" in df.columns:
-        df["ic"] = df["strategy_id"].map(_ic_of)
-        df["icir"] = df["strategy_id"].map(_icir_of)
-    else:
-        df["ic"] = "-"
-        df["icir"] = "-"
-    cols = ["time", "code", "name", "price", "change_pct", "turnover",
-            "strategy", "shape", "score", "cs_score", "final", "ic", "icir",
-            "pred_vol", "risk_tag", "intraday_strength", "intraday_score",
-            "fin_score", "fin_tag", "board", "reason"]
-    cols = [c for c in cols if c in df.columns]
-    view = df[cols].copy()
-
-    c_a, c_b, c_c = st.columns([1, 1, 2])
-    with c_a:
-        only = st.multiselect(
-            "类型筛选",
-            options=[s["name"] for s in st_stats],
-            default=[],
-        )
-    with c_b:
-        min_score = st.slider("最低关注度", 0.0, 6.0, 0.0, 0.1)
-    with c_c:
-        kw = st.text_input("代码 / 名称 / 原因 搜索", "")
-
-    if only:
-        view = view[view["strategy"].isin(only)]
-    if min_score > 0:
-        _fkey = "final" if "final" in view.columns else "score"
-        view = view[view[_fkey].fillna(0) >= min_score]
-    if kw.strip():
-        k = kw.strip()
-        mask = (
-            view["code"].astype(str).str.contains(k, na=False)
-            | view["name"].astype(str).str.contains(k, na=False)
-            | view["reason"].astype(str).str.contains(k, na=False)
-        )
-        view = view[mask]
-
-    _obs_defs = {
-        "time":        {"header": "日期", "width": 95},
-        "code":        {"header": "代码", "width": 85},
-        "name":        {"header": "名称", "width": 95},
-        "price":       {"header": "价格", "fmt": "%.2f", "width": 80},
-        "change_pct":  {"header": "涨幅%", "fmt": "%.2f", "width": 80},
-        "turnover":    {"header": "换手%", "fmt": "%.2f", "width": 80},
-        "strategy":    {"header": "类型", "width": 100},
-        "shape":       {"header": "形态", "width": 75},
-        "score":       {"header": "形态强度", "fmt": "%.2f", "width": 95},
-        "cs_score":    {"header": "截面位", "fmt": "%.2f", "width": 85},
-        "final":       {"header": "关注度", "fmt": "%.2f", "width": 85},
-        "ic":          {"header": "实测IC>=0.0127", "width": 120,
-                        "help": "该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
-                                "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"},
-        "icir":        {"header": "ICIR>=0.0893", "width": 120,
-                        "help": "该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
-                                "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"},
-        "pred_vol":    {"header": "预期振幅%", "fmt": "%.2f", "width": 105,
-                        "help": "波动率模型预测次日振幅。仅描述风险大小，不预测涨跌方向；"
-                                "止损设得比它窄，大概率当天就被扫出"},
-        "risk_tag":    {"header": "波动", "width": 80},
-        "intraday_strength": {"header": "日内强度%", "fmt": "%+.2f", "width": 105},
-        "intraday_score":    {"header": "日内分", "fmt": "%.2f", "width": 85},
-        "fin_score":   {"header": "财务分", "fmt": "%.2f", "width": 85},
-        "fin_tag":     {"header": "报告期", "width": 105},
-        "board":       {"header": "板块", "width": 80},
-        "reason":      {"header": "观察依据"},
-    }
-    _aggrid(view.sort_values("final", ascending=False), _obs_defs,
-            height=520, key="grid_obs", left_cols=("reason",))
-else:
-    st.warning("本轮无观察对象")
 
 # ==========================================================
-# 历史观察记录（最近 5 天，可搜索）
+# 移动端 / 卡片列表 HTML 生成器
 # ==========================================================
-st.markdown("---")
-try:
-    from engine.observe_archive import load_records, available_dates, stats as arch_stats
-    _st = arch_stats()
-    st.markdown(f"#### 历史观察记录 · 保留最近 {_st['keep']} 天 · 当前 {_st['days']} 天归档")
+def _render_obs_cards(records: list[dict], page_key: str, page_size: int = 20) -> None:
+    total = len(records)
+    if total == 0:
+        st.info("当前筛选条件下无匹配标的")
+        return
 
-    if _st["days"] == 0:
-        st.info("暂无历史记录，扫描一次后自动归档到 logs/observe_YYYY-MM-DD.jsonl")
-    else:
-        # 历史记录的类型选项：从归档数据里实际出现过的类型取（与观察记录同源）
-        _hrecs_all = load_records()
-        _hist_types = sorted({r.get("strategy") for r in _hrecs_all if r.get("strategy")})
+    pages = max(1, math.ceil(total / page_size))
+    cur_page = int(st.session_state.get(page_key, 1))
+    cur_page = max(1, min(cur_page, pages))
+    st.session_state[page_key] = cur_page
 
-        hc1, hc2 = st.columns([1, 2])
-        with hc1:
-            _hist_only = st.multiselect(
-                "类型筛选",
-                options=_hist_types,
-                default=[],
-                key="hist_type_filter",
+    start = (cur_page - 1) * page_size
+    end = min(total, start + page_size)
+    chunk = records[start:end]
+
+    cards: list[str] = ['<div class="aw-stock-list">']
+    for r in chunk:
+        name = _esc(r.get("name", "-"))
+        code = _esc(r.get("code", ""))
+        strat = _esc(r.get("strategy", "-"))
+        price = _num(r.get("price"), "{:.2f}")
+        chg_html = _chg_pill(r.get("change_pct"))
+        att = _num(r.get("final", r.get("score")), "{:.2f}")
+        score = _num(r.get("score"), "{:.2f}")
+        pvol = _num(r.get("pred_vol"), "{:.2f}%")
+        turn = _num(r.get("turnover"), "{:.2f}%")
+        reason = _esc(r.get("reason", ""))
+
+        pills: list[str] = []
+        if r.get("risk_tag"):
+            pills.append(
+                f'<span class="aw-sc-pill">{_esc(r.get("risk_icon", ""))} {_esc(r.get("risk_tag"))}</span>'
             )
-        with hc2:
-            _date_opts = ["全部（最近5天）"] + [f"{d}（{_st['per_day'].get(d,0)}条）"
-                                           for d in _st["dates"]]
-            _sel = st.selectbox("选择日期", _date_opts, index=0)
+        if r.get("intraday_tag"):
+            istr = _num(r.get("intraday_strength"), "{:+.2f}%", "")
+            pills.append(
+                f'<span class="aw-sc-pill">{_esc(r.get("intraday_icon", ""))} '
+                f'{_esc(r.get("intraday_tag"))} {istr}</span>'
+            )
+        if r.get("fin_score") is not None and not pd.isna(r.get("fin_score")):
+            pills.append(f'<span class="aw-sc-pill">财务 {_num(r.get("fin_score"), "{:.2f}")}</span>')
+        if r.get("board"):
+            pills.append(f'<span class="aw-sc-pill">{_esc(r.get("board"))}</span>')
+        if r.get("ic") and r.get("ic") != "-":
+            pills.append(f'<span class="aw-sc-pill">IC {_esc(r.get("ic"))}</span>')
 
-        if _sel.startswith("全部"):
-            _recs = _hrecs_all
+        pills_html = f'<div class="aw-sc-tags">{"".join(pills)}</div>' if pills else ""
+        reason_html = f'<div class="aw-sc-reason">{reason}</div>' if reason else ""
+
+        cards.append(
+            '<div class="aw-stock-card">'
+            '<div class="aw-sc-top">'
+            '<div class="aw-sc-id">'
+            f'<div class="aw-sc-name-row"><span class="aw-sc-name">{name}</span>'
+            f'<span class="aw-sc-code">{code}</span></div>'
+            f'<span class="aw-sc-strat">{strat}</span>'
+            '</div>'
+            '<div class="aw-sc-price-col">'
+            f'<span class="aw-sc-price">{price}</span>{chg_html}'
+            '</div></div>'
+            '<div class="aw-sc-metrics">'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">关注度</div><div class="aw-sc-mv">{att}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">形态强度</div><div class="aw-sc-mv">{score}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">预期振幅</div><div class="aw-sc-mv">{pvol}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">换手率</div><div class="aw-sc-mv">{turn}</div></div>'
+            '</div>'
+            f'{pills_html}{reason_html}'
+            '</div>'
+        )
+    cards.append("</div>")
+    st.markdown("".join(cards), unsafe_allow_html=True)
+
+    if pages > 1:
+        st.caption(f"当前第 {cur_page} / {pages} 页（展示第 {start + 1}–{end} 条，共 {total} 条）")
+        p1, p2 = st.columns(2)
+        with p1:
+            if st.button("上一页", key=f"{page_key}_prev", disabled=(cur_page <= 1), width="stretch"):
+                st.session_state[page_key] = cur_page - 1
+                st.rerun()
+        with p2:
+            if st.button("下一页", key=f"{page_key}_next", disabled=(cur_page >= pages), width="stretch"):
+                st.session_state[page_key] = cur_page + 1
+                st.rerun()
+
+
+def _render_hist_cards(records: list[dict], page_key: str, page_size: int = 20) -> None:
+    total = len(records)
+    if total == 0:
+        st.info("无匹配历史记录")
+        return
+
+    pages = max(1, math.ceil(total / page_size))
+    cur_page = max(1, min(int(st.session_state.get(page_key, 1)), pages))
+    st.session_state[page_key] = cur_page
+
+    start = (cur_page - 1) * page_size
+    end = min(total, start + page_size)
+    chunk = records[start:end]
+
+    cards: list[str] = ['<div class="aw-stock-list">']
+    for r in chunk:
+        name = _esc(r.get("name", "-"))
+        code = _esc(r.get("code", ""))
+        dt = _esc(r.get("date", "-"))
+        strat = _esc(r.get("strategy", "-"))
+        chg_html = _chg_pill(r.get("change_pct"))
+        att = _num(r.get("final", r.get("score")), "{:.2f}")
+        score = _num(r.get("score"), "{:.2f}")
+        cs = _num(r.get("cs_score"), "{:.2f}")
+        pvol = _num(r.get("pred_vol"), "{:.2f}%")
+        reason = _esc(r.get("reason", ""))
+
+        cards.append(
+            '<div class="aw-stock-card">'
+            '<div class="aw-sc-top">'
+            '<div class="aw-sc-id">'
+            f'<div class="aw-sc-name-row"><span class="aw-sc-name">{name}</span>'
+            f'<span class="aw-sc-code">{code}</span></div>'
+            f'<span class="aw-sc-strat">{strat}</span> '
+            f'<span class="aw-sc-pill">{dt}</span>'
+            '</div>'
+            f'<div class="aw-sc-price-col">{chg_html}</div>'
+            '</div>'
+            '<div class="aw-sc-metrics">'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">关注度</div><div class="aw-sc-mv">{att}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">形态强度</div><div class="aw-sc-mv">{score}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">截面位</div><div class="aw-sc-mv">{cs}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">预期振幅</div><div class="aw-sc-mv">{pvol}</div></div>'
+            '</div>'
+            f'<div class="aw-sc-reason">{reason}</div>'
+            '</div>'
+        )
+    cards.append("</div>")
+    st.markdown("".join(cards), unsafe_allow_html=True)
+
+    if pages > 1:
+        st.caption(f"历史记录第 {cur_page} / {pages} 页（第 {start + 1}–{end} 条，共 {total} 条）")
+        p1, p2 = st.columns(2)
+        with p1:
+            if st.button("上一页", key=f"{page_key}_prev", disabled=(cur_page <= 1), width="stretch"):
+                st.session_state[page_key] = cur_page - 1
+                st.rerun()
+        with p2:
+            if st.button("下一页", key=f"{page_key}_next", disabled=(cur_page >= pages), width="stretch"):
+                st.session_state[page_key] = cur_page + 1
+                st.rerun()
+
+
+def _render_lt_cards(df_lt: pd.DataFrame) -> None:
+    cards: list[str] = ['<div class="aw-stock-list">']
+    for _, row in df_lt.iterrows():
+        code = _esc(row.get("代码", "-"))
+        period = _esc(row.get("报告期", "-"))
+        lt_score = _num(row.get("观察分"), "{:.3f}")
+        pos = _num(row.get("位置"), "{:.2f}")
+        mom26 = _num(row.get("26周动量%"), "{:+.1f}%")
+        dd = _num(row.get("回撤%"), "{:.1f}%")
+        growth = _num(row.get("营收增速%"), "{:+.1f}%")
+        fin = _num(row.get("财务分"), "{:.2f}")
+
+        cards.append(
+            '<div class="aw-stock-card">'
+            '<div class="aw-sc-top">'
+            '<div class="aw-sc-id">'
+            f'<div class="aw-sc-name-row"><span class="aw-sc-name">{code}</span>'
+            f'<span class="aw-sc-pill">报告期 {period}</span></div>'
+            '</div>'
+            '<div class="aw-sc-price-col">'
+            f'<span class="aw-sc-strat">观察分 {lt_score}</span>'
+            '</div></div>'
+            '<div class="aw-sc-metrics">'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">位置</div><div class="aw-sc-mv">{pos}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">26周动量</div><div class="aw-sc-mv">{mom26}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">回撤</div><div class="aw-sc-mv">{dd}</div></div>'
+            f'<div class="aw-sc-m"><div class="aw-sc-mk">营收增速</div><div class="aw-sc-mv">{growth}</div></div>'
+            '</div>'
+            f'<div class="aw-sc-tags"><span class="aw-sc-pill">财务分 {fin}</span></div>'
+            '</div>'
+        )
+    cards.append("</div>")
+    st.markdown("".join(cards), unsafe_allow_html=True)
+
+
+# ==========================================================
+# 访问口令（登录门，未配置口令时不拦截）
+# ==========================================================
+from engine.web_auth import require_login  # noqa: E402
+
+if not require_login(st):
+    st.stop()
+
+
+# ==========================================================
+# 核心渲染函数（品牌顶栏置于最上方，紧接工具条与四分区内容）
+# ==========================================================
+if "aw_auto_refresh" not in st.session_state:
+    st.session_state["aw_auto_refresh"] = True
+
+
+def _render_dashboard(is_auto_refresh: bool) -> None:
+    data = load_latest(_mtime())
+    _m = (data.get("metrics") or {}) if isinstance(data, dict) else {}
+
+    # 1) 顶部品牌与状态条（置顶，无缩进多行 HTML，彻底消除 </div> 泄漏）
+    rounds = (data.get("today") or {}).get("rounds", 0) if isinstance(data, dict) else 0
+    scan_time = data.get("time", "") if isinstance(data, dict) else ""
+    day_badge = (
+        '<span class="aw-badge aw-badge-neutral">当天有效</span>'
+        if st.session_state.get("aw_day_pass")
+        else ""
+    )
+    status_badge = _freshness_badge(scan_time) if isinstance(data, dict) else '<span class="aw-badge">无数据</span>'
+    st.markdown(
+        '<div class="aw-topbar">'
+        '<div class="aw-brand">'
+        '<div class="aw-title-row">'
+        '<span class="aw-title">大牛 · 信号观察台</span>'
+        '<span class="aw-badge">观察</span>'
+        '</div>'
+        '<div class="aw-sub">实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议</div>'
+        '</div>'
+        '<div class="aw-status-group">'
+        f'{status_badge}'
+        f'<span class="aw-badge">第 {rounds} 轮</span>'
+        f'{day_badge}'
+        '</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    # 2) 紧凑工具条（视图切换 + 自动刷新开关 + 手动刷新 + 退出登录）
+    with st.container(key="aw_ctrl_bar", horizontal=True, wrap=True,
+                      horizontal_alignment="distribute", vertical_alignment="center"):
+        mode = st.segmented_control(
+            "布局视图",
+            options=["自动适配", "桌面宽表", "手机卡片"],
+            default="自动适配",
+            key="aw_view_mode",
+            label_visibility="collapsed",
+        ) or "自动适配"
+
+        with st.container(horizontal=True, wrap=True, vertical_alignment="center", gap="small"):
+            want_auto = st.toggle("自动刷新 15s", key="aw_auto_refresh")
+            if want_auto != is_auto_refresh:
+                st.rerun(scope="app")
+            if st.button("立即刷新", key="aw_refresh_now"):
+                load_latest.clear()
+                st.rerun(scope="app")
+            if st.session_state.get("aw_authed"):
+                if st.button("退出登录", key="aw_logout"):
+                    try:
+                        from engine.web_auth import clear_day_pass
+                        clear_day_pass()
+                    except Exception:
+                        pass
+                    st.session_state.pop("aw_authed", None)
+                    st.session_state.pop("aw_day_pass", None)
+                    st.rerun(scope="app")
+
+    if data is None:
+        st.warning("暂无扫描结果。先运行：`python main.py --once`")
+        return
+
+    today = data.get("today", {}) or {}
+    reg = (data.get("stats") or {}).get("regime") or {}
+    rg_name = {"bull": "牛市", "range": "震荡", "weak": "偏弱", "bear": "熊市"}.get(
+        reg.get("regime"), "未知"
+    )
+    rg_action = {
+        "bull": "可满仓",
+        "range": "半仓观察",
+        "weak": "半仓",
+        "bear": "空仓观察",
+    }.get(reg.get("regime"), "观望")
+    up_pct = f"{float(reg.get('up_ratio', 0) or 0) * 100:.0f}%"
+    gate = reg.get("gate", 1)
+
+    # 紧凑响应式 KPI 栅格（桌面 5 列 / 手机 2×2 + 市场状态横条）
+    st.markdown(
+        '<div class="aw-kpi-grid">'
+        '<div class="aw-kpi-card">'
+        '<div class="aw-kpi-label">本轮观察</div>'
+        f'<div class="aw-kpi-val">{int(data.get("count", 0) or 0):,}</div>'
+        '<div class="aw-kpi-sub">本轮符合观察条件</div>'
+        '</div>'
+        '<div class="aw-kpi-card">'
+        '<div class="aw-kpi-label">全市场</div>'
+        f'<div class="aw-kpi-val">{int(data.get("universe", 0) or 0):,}</div>'
+        '<div class="aw-kpi-sub">扫描覆盖标的</div>'
+        '</div>'
+        '<div class="aw-kpi-card">'
+        '<div class="aw-kpi-label">漏斗候选</div>'
+        f'<div class="aw-kpi-val">{int(data.get("funnel", 0) or 0):,}</div>'
+        '<div class="aw-kpi-sub">基础条件过关</div>'
+        '</div>'
+        '<div class="aw-kpi-card">'
+        '<div class="aw-kpi-label">今日观察</div>'
+        f'<div class="aw-kpi-val">{int(today.get("signals", 0) or 0):,}</div>'
+        '<div class="aw-kpi-sub">当日累计命中</div>'
+        '</div>'
+        '<div class="aw-kpi-card aw-kpi-regime">'
+        f'<div class="aw-kpi-label">市场 · {_esc(rg_name)}</div>'
+        f'<div class="aw-kpi-val">{_esc(rg_action)}</div>'
+        f'<div class="aw-kpi-sub">上涨 {up_pct} · 闸门 {_esc(gate)}</div>'
+        '</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    # 合并后的漏斗 + 扫描元信息条（去重原 caption + 漏斗 + 当日汇总）
+    st.markdown(
+        '<div class="aw-funnel-bar">'
+        '<div class="aw-funnel-steps">'
+        f'<b>{int(data.get("universe", 0) or 0):,}</b> 全市场 → '
+        f'<b>{int(data.get("funnel", 0) or 0):,}</b> 基础过关 → '
+        f'<b>{int(data.get("checked", 0) or 0):,}</b> 结构检查 → '
+        f'<span class="aw-hit">{int(data.get("count", 0) or 0):,}</span> 观察中'
+        f'（剔除 <b>{int(today.get("deleted", 0) or 0):,}</b>）'
+        '</div>'
+        '<div class="aw-funnel-meta">'
+        f'累计处理 <b>{int(today.get("processed", 0) or 0):,}</b> · '
+        f'源 {_esc(data.get("source", "-"))} · '
+        f'耗时 {_esc(data.get("elapsed", "-"))}s'
+        '</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    rows: list[dict] = data.get("rows", []) or []
+    st_stats: list[dict] = data.get("strategies", []) or []
+
+    # 实测 IC / ICIR 口径（双达标才展示）
+    _sit = _m.get("strategy_ic") or {}
+
+    def _ic_pair(sid: str) -> tuple[str, str]:
+        if sid == "cross_sec":
+            ic_raw, icir_raw = _m.get("cross_sec_ic"), _m.get("cross_sec_icir")
         else:
-            _recs = load_records(date_str=_sel.split("（")[0])
+            ic_raw, icir_raw = _sit.get(sid), _sit.get(f"{sid}_icir")
+        try:
+            ic_f, icir_f = float(ic_raw), float(icir_raw)
+        except (TypeError, ValueError):
+            return "-", "-"
+        if ic_f >= 0.0127 and icir_f >= 0.0893:
+            return f"{ic_f:+.4f}", f"{icir_f:+.4f}"
+        return "-", "-"
 
-        if _hist_only:
-            _recs = [r for r in _recs if r.get("strategy") in _hist_only]
+    def _ic_of(sid: str) -> str:
+        return _ic_pair(sid)[0]
 
-        if not _recs:
-            st.warning("无匹配记录")
+    def _icir_of(sid: str) -> str:
+        return _ic_pair(sid)[1]
+
+    # ==========================================================
+    # 四个顶层分区 Tabs（精简标签确保 360px 手机四栏全显无滚动箭头）
+    # ==========================================================
+    tab_obs, tab_detail, tab_lt, tab_hist = st.tabs([
+        f"观察 ({len(rows)})",
+        "拆解 & 策略",
+        "中长期",
+        "历史 & 日志",
+    ])
+
+    show_desktop = mode in ("自动适配", "桌面宽表")
+    show_mobile = mode in ("自动适配", "手机卡片")
+    d_key_prefix = "aw_desktop_" if mode == "自动适配" else "aw_force_d_"
+    m_key_prefix = "aw_mobile_" if mode == "自动适配" else "aw_force_m_"
+
+    # ----------------------------------------------------------
+    # Tab 1: 观察记录（桌面宽表 + 手机卡片双套 UI）
+    # ----------------------------------------------------------
+    with tab_obs:
+        if not rows:
+            st.warning("本轮无观察对象")
         else:
-            _hdf = pd.DataFrame(_recs)
-            # 实测IC / ICIR：与观察记录同一套口径（按策略 ID 归层，双达标才显示数值）
-            _hsid = _hdf["strategy_id"] if "strategy_id" in _hdf.columns else None
-            if _hsid is not None:
-                _hdf["ic"] = _hsid.map(_ic_of)
-                _hdf["icir"] = _hsid.map(_icir_of)
+            df = pd.DataFrame(rows)
+            if "strategy_id" in df.columns:
+                df["ic"] = df["strategy_id"].map(_ic_of)
+                df["icir"] = df["strategy_id"].map(_icir_of)
             else:
-                _hdf["ic"] = "-"
-                _hdf["icir"] = "-"
-            _hcols = ["date", "code", "name", "change_pct", "strategy",
-                      "score", "cs_score", "final", "ic", "icir", "pred_vol", "reason"]
-            _hcols = [c for c in _hcols if c in _hdf.columns]
-            st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
-            _hist_defs = {
-                "date":       {"header": "日期", "width": 105},
-                "code":       {"header": "代码", "width": 85},
-                "name":       {"header": "名称", "width": 95},
-                "change_pct": {"header": "涨幅%", "fmt": "%.2f", "width": 80},
-                "strategy":   {"header": "类型", "width": 100},
-                "score":      {"header": "形态强度", "fmt": "%.2f", "width": 95},
-                "cs_score":   {"header": "截面位", "fmt": "%.2f", "width": 85},
-                "final":      {"header": "关注度", "fmt": "%.2f", "width": 85},
-                "ic":         {"header": "实测IC>=0.0127", "width": 120,
-                               "help": "该策略实测截面 IC（沪深300成分股 289只×673日，无前视）。"
-                                       "门槛 IC>=0.0127（沪深300实测基准）。截面優選 +0.0127；形态策略多数为负值。"},
-                "icir":       {"header": "ICIR>=0.0893", "width": 120,
-                               "help": "该策略实测 ICIR（IC均值/IC标准差），衡量预测力稳定性。"
-                                       "门槛 ICIR>=0.0893（沪深300实测基准）。截面優選 +0.0893；形态策略多数为负值。"},
-                "pred_vol":   {"header": "预期振幅%", "fmt": "%.2f", "width": 105},
-                "reason":     {"header": "观察依据"},
-            }
-            _aggrid(_hdf[_hcols].sort_values("date", ascending=False),
-                    _hist_defs, height=340, key="grid_hist", left_cols=("reason",))
-except Exception as _he:
-    st.caption(f"历史观察记录暂不可用：{_he}")
+                df["ic"] = "-"
+                df["icir"] = "-"
 
-st.caption("信号观察台 · 仅供信息参考 · 不构成任何投资建议")
+            strat_opts = [s["name"] for s in st_stats if s.get("name")]
 
-# 自动刷新
-time.sleep(0.1)
-placeholder = st.empty()
-placeholder.caption(
-    f"页面自动刷新间隔 {refresh}s · 服务端扫描由 main.py 常驻进程驱动"
-)
+            # 同步双端筛选状态，切换屏幕尺寸不丢筛选条件
+            for base_k, init_v in (("obs_only", []), ("obs_min", 0.0), ("obs_kw", "")):
+                if f"d_{base_k}" not in st.session_state:
+                    st.session_state[f"d_{base_k}"] = init_v
+                if f"m_{base_k}" not in st.session_state:
+                    st.session_state[f"m_{base_k}"] = init_v
+
+            def _apply_obs_filters(base_df: pd.DataFrame, only_v, min_v, kw_v) -> pd.DataFrame:
+                v = base_df.copy()
+                if only_v:
+                    v = v[v["strategy"].isin(only_v)]
+                if min_v > 0:
+                    fkey = "final" if "final" in v.columns else "score"
+                    v = v[v[fkey].fillna(0) >= min_v]
+                if kw_v and kw_v.strip():
+                    k = kw_v.strip()
+                    mask = (
+                        v["code"].astype(str).str.contains(k, case=False, na=False)
+                        | v["name"].astype(str).str.contains(k, case=False, na=False)
+                        | v["reason"].astype(str).str.contains(k, case=False, na=False)
+                    )
+                    v = v[mask]
+                return v
+
+            # ----- 桌面端：内联筛选条 + 精简/完整专业列 AgGrid -----
+            if show_desktop:
+                with st.container(key=f"{d_key_prefix}obs"):
+                    fc1, fc2, fc3, fc4 = st.columns([1.25, 0.9, 1.35, 0.95], vertical_alignment="bottom")
+                    with fc1:
+                        d_only = st.multiselect(
+                            "类型筛选",
+                            options=strat_opts,
+                            key="d_obs_only",
+                            placeholder="全部类型（可多选）",
+                            on_change=_sync_state,
+                            args=("d_obs_only", "m_obs_only"),
+                        )
+                    with fc2:
+                        d_min = st.slider(
+                            "最低关注度",
+                            0.0, 6.0, step=0.1,
+                            key="d_obs_min",
+                            on_change=_sync_state,
+                            args=("d_obs_min", "m_obs_min"),
+                        )
+                    with fc3:
+                        d_kw = st.text_input(
+                            "搜索代码 / 名称 / 依据",
+                            key="d_obs_kw",
+                            placeholder="输入代码、简称或关键词",
+                            on_change=_sync_state,
+                            args=("d_obs_kw", "m_obs_kw"),
+                        )
+                    with fc4:
+                        show_all_cols = st.toggle("全部专业列", value=False, key="d_obs_all_cols")
+
+                    d_view = _apply_obs_filters(df, d_only, d_min, d_kw)
+                    sort_col = "final" if "final" in d_view.columns else "score"
+                    d_view = d_view.sort_values(sort_col, ascending=False)
+
+                    st.caption(
+                        f"数据时间 {scan_time or '-'} · 共 {len(d_view)} / {len(rows)} 条 · "
+                        + ("已展开全部专业列（名称列已左固定，可横向滚动）"
+                           if show_all_cols else "当前为默认 9 核心列（打开「全部专业列」可查看 IC / ICIR / 日内 / 财务）")
+                    )
+
+                    compact_cols = [
+                        "name", "code", "price", "change_pct", "final",
+                        "pred_vol", "strategy", "score", "reason",
+                    ]
+                    full_cols = [
+                        "name", "code", "price", "change_pct", "turnover",
+                        "strategy", "shape", "score", "cs_score", "final",
+                        "ic", "icir", "pred_vol", "risk_tag",
+                        "intraday_strength", "intraday_score",
+                        "fin_score", "fin_tag", "board", "reason",
+                    ]
+                    pick_cols = [c for c in (full_cols if show_all_cols else compact_cols) if c in d_view.columns]
+
+                    obs_defs = {
+                        "name":       {"header": "名称", "width": 94, "pinned": "left" if show_all_cols else None},
+                        "code":       {"header": "代码", "width": 84},
+                        "price":      {"header": "价格", "fmt": "%.2f", "width": 76},
+                        "change_pct": {"header": "涨幅%", "fmt": "%+.2f", "width": 82},
+                        "turnover":   {"header": "换手%", "fmt": "%.2f", "width": 78},
+                        "strategy":   {"header": "类型", "width": 96},
+                        "shape":      {"header": "形态", "width": 72},
+                        "score":      {"header": "形态强度", "fmt": "%.2f", "width": 88},
+                        "cs_score":   {"header": "截面位", "fmt": "%.2f", "width": 78},
+                        "final":      {"header": "关注度", "fmt": "%.2f", "width": 80},
+                        "ic":         {"header": "实测IC", "width": 88,
+                                       "help": "策略实测截面 IC，双达标（IC>=0.0127 且 ICIR>=0.0893）才展示数值"},
+                        "icir":       {"header": "ICIR", "width": 88,
+                                       "help": "策略实测 ICIR（IC均值/标准差），门槛 >=0.0893"},
+                        "pred_vol":   {"header": "预期振幅%", "fmt": "%.2f", "width": 96,
+                                       "help": "波动率模型预测次日振幅，仅描述风险大小，不预测方向"},
+                        "risk_tag":   {"header": "波动", "width": 78},
+                        "intraday_strength": {"header": "日内强度%", "fmt": "%+.2f", "width": 96},
+                        "intraday_score":    {"header": "日内分", "fmt": "%.2f", "width": 78},
+                        "fin_score":  {"header": "财务分", "fmt": "%.2f", "width": 78},
+                        "fin_tag":    {"header": "报告期", "width": 102},
+                        "board":      {"header": "板块", "width": 78},
+                        "reason":     {"header": "观察依据", "flex": 1, "minWidth": 260}
+                                      if not show_all_cols else {"header": "观察依据", "width": 320},
+                    }
+                    _aggrid(
+                        d_view[pick_cols],
+                        obs_defs,
+                        height=500,
+                        key="grid_obs_full" if show_all_cols else "grid_obs_compact",
+                        left_cols=("reason",),
+                    )
+
+            # ----- 移动端：折叠筛选条 + 零横滑分页标的卡片列表 -----
+            if show_mobile:
+                with st.container(key=f"{m_key_prefix}obs"):
+                    m_pre_view = _apply_obs_filters(
+                        df,
+                        st.session_state["m_obs_only"],
+                        st.session_state["m_obs_min"],
+                        st.session_state["m_obs_kw"],
+                    )
+                    with st.expander(f"筛选与排序（匹配 {len(m_pre_view)} / {len(rows)} 条）", expanded=False):
+                        m_kw = st.text_input(
+                            "搜索代码 / 名称 / 依据",
+                            key="m_obs_kw",
+                            placeholder="输入代码、简称或关键词",
+                            on_change=_sync_state,
+                            args=("m_obs_kw", "d_obs_kw"),
+                        )
+                        m_only = st.multiselect(
+                            "类型筛选",
+                            options=strat_opts,
+                            key="m_obs_only",
+                            placeholder="全部类型（可多选）",
+                            on_change=_sync_state,
+                            args=("m_obs_only", "d_obs_only"),
+                        )
+                        m_min = st.slider(
+                            "最低关注度",
+                            0.0, 6.0, step=0.1,
+                            key="m_obs_min",
+                            on_change=_sync_state,
+                            args=("m_obs_min", "d_obs_min"),
+                        )
+                        m_sort = st.selectbox(
+                            "排序方式",
+                            options=["关注度降序", "涨幅降序", "形态强度降序", "预期振幅升序"],
+                            index=0,
+                            key="m_obs_sort",
+                        )
+
+                    m_view = _apply_obs_filters(df, m_only, m_min, m_kw)
+                    sort_map = {
+                        "关注度降序": ("final" if "final" in m_view.columns else "score", False),
+                        "涨幅降序": ("change_pct", False),
+                        "形态强度降序": ("score", False),
+                        "预期振幅升序": ("pred_vol", True),
+                    }
+                    scol, sasc = sort_map.get(m_sort, ("final", False))
+                    if scol in m_view.columns:
+                        m_view = m_view.sort_values(scol, ascending=sasc, na_position="last")
+
+                    _render_obs_cards(m_view.to_dict("records"), page_key="m_obs_page", page_size=20)
+
+    # ----------------------------------------------------------
+    # Tab 2: 标的拆解 & 策略（可切换任意标的 + 折叠 0 命中策略）
+    # ----------------------------------------------------------
+    with tab_detail:
+        if rows:
+            sorted_rows = sorted(
+                rows,
+                key=lambda x: float(x.get("final", x.get("score", 0)) or 0),
+                reverse=True,
+            )
+            labels = [
+                f"{r.get('name', '-')} ({r.get('code', '')}) · 关注度 {_num(r.get('final', r.get('score')))} · {r.get('strategy', '-')}"
+                for r in sorted_rows
+            ]
+            sel_idx = st.selectbox(
+                "选择观察标的",
+                options=list(range(len(sorted_rows))),
+                format_func=lambda i: labels[i],
+                index=0,
+                key="aw_detail_target",
+            )
+            cur = sorted_rows[sel_idx]
+
+            dl, dr = st.columns([1.05, 1], gap="medium")
+            with dl:
+                st.markdown("#### 当前标的")
+                st.markdown(
+                    '<div class="aw-hero-card">'
+                    '<div class="aw-hero-top">'
+                    f'<div class="aw-hero-name">{_esc(cur.get("name", "-"))}'
+                    f'<span class="aw-hero-code">{_esc(cur.get("code", ""))}</span></div>'
+                    '<div class="aw-hero-price-box">'
+                    f'<span class="aw-hero-price">{_num(cur.get("price"))}</span>'
+                    f'{_chg_pill(cur.get("change_pct"))}'
+                    '</div></div>'
+                    f'<div class="aw-hero-meta">类型 {_esc(cur.get("strategy", "-"))} · '
+                    f'形态 {_esc(cur.get("shape", "-"))} · 换手 {_num(cur.get("turnover"), "{:.2f}%")}'
+                    + (f' · 板块 {_esc(cur.get("board"))}' if cur.get("board") else "")
+                    + '</div>'
+                    f'<div class="aw-hero-reason">{_esc(cur.get("reason", "-"))}</div>'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
+
+                detail_items = [
+                    ("形态强度", _num(cur.get("score")), "结构强度 0~5"),
+                    ("截面相对位", _num(cur.get("cs_score", 0)), "同池截面位置 0~5"),
+                    ("综合关注度", _num(cur.get("final", cur.get("score"))), "综合 0~6 · 仅供参考"),
+                ]
+                if cur.get("pred_vol") is not None:
+                    detail_items.append((
+                        "次日预期振幅",
+                        _num(cur.get("pred_vol"), "{:.2f}%"),
+                        f"{_esc(cur.get('risk_icon', ''))} {_esc(cur.get('risk_tag', '-'))} · 仅度量风险",
+                    ))
+                if cur.get("intraday_score") is not None:
+                    detail_items.append((
+                        "日内强度",
+                        _num(cur.get("intraday_strength"), "{:+.2f}%"),
+                        f"{_esc(cur.get('intraday_icon', ''))} {_esc(cur.get('intraday_tag', '-'))} · 分 {_num(cur.get('intraday_score'))}",
+                    ))
+                if cur.get("fin_score") is not None:
+                    detail_items.append((
+                        "财务综合分",
+                        _num(cur.get("fin_score")),
+                        f"报告期 {_esc(cur.get('fin_tag', '-'))}",
+                    ))
+                elif cur.get("amount") is not None:
+                    amt_yi = float(cur.get("amount") or 0) / 1e8
+                    detail_items.append((
+                        "当日成交额",
+                        f"{amt_yi:.2f}亿",
+                        f"换手率 {_num(cur.get('turnover'), '{:.2f}%')}",
+                    ))
+
+                grid_html = ['<div class="aw-detail-grid">']
+                for dk, dv, ds in detail_items:
+                    grid_html.append(
+                        '<div class="aw-detail-item">'
+                        f'<div class="aw-detail-k">{dk}</div>'
+                        f'<div class="aw-detail-v">{dv}</div>'
+                        f'<div class="aw-detail-sub">{ds}</div>'
+                        '</div>'
+                    )
+                grid_html.append("</div>")
+                st.markdown("".join(grid_html), unsafe_allow_html=True)
+
+                if cur.get("pred_vol") is not None:
+                    pv = float(cur["pred_vol"])
+                    hints = []
+                    for sl in (3, 5, 8, 10):
+                        lvl = "高" if pv >= sl else ("中" if pv >= sl * 0.6 else "低")
+                        hints.append(f"-{sl}%：{lvl}")
+                    warn_txt = "偏高波动" if pv >= 5 else ("中等波动" if pv >= 3 else "低波动")
+                    st.markdown(
+                        '<div class="aw-risk-box">'
+                        f'<b>止损被扫风险（{warn_txt}）</b>：预期日振幅 <b>{pv:.2f}%</b>，'
+                        f'单日触及各档止损概率参考 → {" · ".join(hints)}（风险提示，不构成买卖建议）'
+                        '</div>',
+                        unsafe_allow_html=True,
+                    )
+
+            with dr:
+                st.markdown("#### 六维拆解（描述性）")
+                fac = cur.get("fac_scores") or {}
+                notes = cur.get("fac_notes") or {}
+                cn = {
+                    "capital": "资金", "daily": "日线", "cycle": "周期",
+                    "theme": "题材", "pattern": "形态", "ma": "均线",
+                }
+                f_html = ['<div class="aw-factor-grid">']
+                for k in ("capital", "daily", "cycle", "theme", "pattern", "ma"):
+                    v = float(fac.get(k, 0) or 0)
+                    pct = max(0, min(100, int(round(v / 5.0 * 100))))
+                    tip = _esc(notes.get(k, "") or "暂无明显特征")
+                    f_html.append(
+                        '<div class="aw-factor">'
+                        f'<div class="aw-factor-head"><span class="aw-factor-k">{cn[k]}</span>'
+                        f'<span class="aw-factor-v">{v:.1f} / 5</span></div>'
+                        f'<div class="aw-bar-track"><div class="aw-bar-fill" style="width:{pct}%"></div></div>'
+                        f'<div class="aw-factor-tip">{tip}</div>'
+                        '</div>'
+                    )
+                f_html.append("</div>")
+
+                # 仅在截面因子确有数值时渲染，消除空壳卡片
+                cs_vals = {
+                    k: cur.get(f"cs_{k}", None)
+                    for k in ("low_vol", "low_rsi", "near_ma60", "trend_ok", "shrink", "mid_mom")
+                }
+                if any(v is not None for v in cs_vals.values()):
+                    cs_cn = {
+                        "low_vol": "低波动", "low_rsi": "超买约束", "near_ma60": "回踩深度",
+                        "trend_ok": "长趋势", "shrink": "缩量度", "mid_mom": "中期动量",
+                    }
+                    f_html.append(
+                        '<div class="aw-card" style="margin-top:10px">'
+                        f'<div style="color:#9a3412;font-size:13px;font-weight:700;margin-bottom:6px">'
+                        f'截面因子（同池百分位 · 实测IC {_esc(_m.get("cross_sec_ic", "+0.0495"))}）</div>'
+                    )
+                    for k, v in cs_vals.items():
+                        if v is None:
+                            continue
+                        vf = float(v)
+                        pct = max(0, min(100, int(round(vf / 5.0 * 100))))
+                        f_html.append(
+                            f'<div class="aw-factor-head" style="margin:4px 0 2px">'
+                            f'<span style="color:#5c3a21;font-weight:600">{cs_cn[k]}</span>'
+                            f'<span class="aw-factor-v">{vf:.1f}</span></div>'
+                            f'<div class="aw-bar-track"><div class="aw-bar-fill" style="width:{pct}%"></div></div>'
+                        )
+                    f_html.append("</div>")
+
+                # 若当前标的有财务明细，补充展示
+                fin_factors = cur.get("fin_factors")
+                if isinstance(fin_factors, dict) and fin_factors:
+                    f_html.append(
+                        '<div class="aw-card" style="margin-top:10px">'
+                        f'<div style="color:#9a3412;font-size:13px;font-weight:700">'
+                        f'财务指标明细（{_esc(cur.get("fin_tag", "-"))}）</div>'
+                        '<div class="aw-fin-grid">'
+                    )
+                    for fk, fv in fin_factors.items():
+                        f_html.append(
+                            f'<div class="aw-fin-chip"><span class="fk">{_esc(fk)}</span>'
+                            f'<span class="fv">{_num(fv, "{:.1f}%")}</span></div>'
+                        )
+                    f_html.append("</div></div>")
+
+                st.markdown("".join(f_html), unsafe_allow_html=True)
+        else:
+            st.info("本轮无观察对象")
+
+        # 观察类型：本轮命中的突出展示，未命中的收纳进 expander（去除重复累计处理）
+        st.markdown("---")
+        active_strats = [s for s in st_stats if int(s.get("count", 0) or 0) > 0]
+        idle_strats = [s for s in st_stats if int(s.get("count", 0) or 0) <= 0]
+
+        st.markdown(f"#### 本轮命中观察类型（{len(active_strats)} / {len(st_stats)}）")
+        if active_strats:
+            s_html = ['<div class="aw-strat-grid">']
+            for s in active_strats:
+                s_html.append(
+                    '<div class="aw-strat-card on">'
+                    '<div class="aw-strat-head">'
+                    '<div class="aw-strat-title">'
+                    f'<span class="aw-strat-idx">{_esc(s.get("order", ""))}</span>'
+                    f'<span>{_esc(s.get("name", "-"))}</span>'
+                    f'<span class="aw-strat-tag">{_esc(s.get("tag", ""))}</span>'
+                    '</div>'
+                    f'<span class="aw-strat-count">本轮符合 {int(s.get("count", 0) or 0)} 只</span>'
+                    '</div>'
+                    f'<div class="aw-strat-desc">{_esc(s.get("desc", ""))}</div>'
+                    f'<div class="aw-strat-rule">{_esc(s.get("rule", ""))}</div>'
+                    '</div>'
+                )
+            s_html.append("</div>")
+            st.markdown("".join(s_html), unsafe_allow_html=True)
+        else:
+            st.info("本轮暂无命中的观察类型")
+
+        if idle_strats:
+            with st.expander(f"其余 {len(idle_strats)} 个本轮未命中观察类型", expanded=False):
+                i_html = ['<div class="aw-strat-grid">']
+                for s in idle_strats:
+                    i_html.append(
+                        '<div class="aw-strat-card">'
+                        '<div class="aw-strat-head">'
+                        '<div class="aw-strat-title">'
+                        f'<span class="aw-strat-idx">{_esc(s.get("order", ""))}</span>'
+                        f'<span>{_esc(s.get("name", "-"))}</span>'
+                        f'<span class="aw-strat-tag">{_esc(s.get("tag", ""))}</span>'
+                        '</div>'
+                        '<span class="aw-strat-count" style="color:#75573e">本轮 0 只</span>'
+                        '</div>'
+                        f'<div class="aw-strat-desc">{_esc(s.get("desc", ""))}</div>'
+                        f'<div class="aw-strat-rule">{_esc(s.get("rule", ""))}</div>'
+                        '</div>'
+                    )
+                i_html.append("</div>")
+                st.markdown("".join(i_html), unsafe_allow_html=True)
+
+    # ----------------------------------------------------------
+    # Tab 3: 中长期观察（桌面表 + 手机卡片）
+    # ----------------------------------------------------------
+    with tab_lt:
+        st.markdown("#### 中长期观察（月线级 · 反向买弱 + 财务成长）")
+        st.caption(
+            "实证：60 日持有，反向 Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。"
+            "低位置 + 深回撤 + 高成长，仅供参考。"
+        )
+        try:
+            from engine.lt_observation import build_observation
+            _lt = build_observation(20)
+            if _lt:
+                ltdf = pd.DataFrame(_lt)
+                ltdf.columns = ["代码", "位置", "26周动量%", "回撤%", "营收增速%", "财务分", "报告期", "观察分"]
+                ltdf["代码"] = ltdf["代码"].astype(str).str.zfill(6)
+
+                if show_desktop:
+                    with st.container(key=f"{d_key_prefix}lt"):
+                        _lt_defs = {
+                            "代码":      {"header": "代码", "width": 100},
+                            "位置":      {"header": "位置", "fmt": "%.2f", "width": 95},
+                            "26周动量%": {"header": "26周动量%", "fmt": "%+.1f", "width": 115},
+                            "回撤%":     {"header": "回撤%", "fmt": "%.1f", "width": 105},
+                            "营收增速%": {"header": "营收增速%", "fmt": "%+.1f", "width": 115},
+                            "财务分":    {"header": "财务分", "fmt": "%.2f", "width": 95},
+                            "报告期":    {"header": "报告期", "width": 120},
+                            "观察分":    {"header": "观察分", "fmt": "%.3f", "flex": 1, "minWidth": 100},
+                        }
+                        _aggrid(ltdf, _lt_defs, height=400, key="grid_lt", left_cols=(), chg_cols=())
+
+                if show_mobile:
+                    with st.container(key=f"{m_key_prefix}lt"):
+                        _render_lt_cards(ltdf)
+            else:
+                st.info("中长期观察：当前环境财务或本地行情数据不足，暂未生成标的列表。")
+        except Exception as _e:
+            st.info(f"中长期观察暂不可用：{_e}")
+
+    # ----------------------------------------------------------
+    # Tab 4: 历史观察记录（近 5 天，桌面表 + 手机卡片）& 运行日志
+    # ----------------------------------------------------------
+    with tab_hist:
+        try:
+            from engine.observe_archive import load_records, stats as arch_stats
+            _st = arch_stats()
+            st.markdown(f"#### 历史观察记录（保留最近 {_st['keep']} 天 · 已归档 {_st['days']} 天）")
+
+            if _st["days"] == 0:
+                st.info("暂无历史记录，扫描一次后自动归档到 logs/observe_YYYY-MM-DD.jsonl")
+            else:
+                _hrecs_all = load_records()
+                _hist_types = sorted({r.get("strategy") for r in _hrecs_all if r.get("strategy")})
+
+                hc1, hc2 = st.columns([1.2, 1.4])
+                with hc1:
+                    _hist_only = st.multiselect(
+                        "类型筛选",
+                        options=_hist_types,
+                        default=[],
+                        placeholder="全部类型（可多选）",
+                        key="hist_type_filter",
+                    )
+                with hc2:
+                    _date_opts = ["全部（最近5天）"] + [
+                        f"{d}（{_st['per_day'].get(d, 0)}条）" for d in _st["dates"]
+                    ]
+                    _sel = st.selectbox("选择日期", _date_opts, index=0, key="hist_date_sel")
+
+                if _sel.startswith("全部"):
+                    _recs = _hrecs_all
+                else:
+                    _recs = load_records(date_str=_sel.split("（")[0])
+
+                if _hist_only:
+                    _recs = [r for r in _recs if r.get("strategy") in _hist_only]
+
+                if not _recs:
+                    st.warning("无匹配历史记录")
+                else:
+                    _hdf = pd.DataFrame(_recs)
+                    if "strategy_id" in _hdf.columns:
+                        _hdf["ic"] = _hdf["strategy_id"].map(_ic_of)
+                        _hdf["icir"] = _hdf["strategy_id"].map(_icir_of)
+                    else:
+                        _hdf["ic"] = "-"
+                        _hdf["icir"] = "-"
+                    _hdf = _hdf.sort_values("date", ascending=False)
+
+                    if show_desktop:
+                        with st.container(key=f"{d_key_prefix}hist"):
+                            h_all = st.toggle("显示历史实测 IC / ICIR", value=False, key="d_hist_all_cols")
+                            st.caption(f"共 {len(_hdf)} 条（按日期倒序）")
+                            h_base_cols = [
+                                "date", "name", "code", "change_pct", "strategy",
+                                "score", "cs_score", "final", "pred_vol", "reason",
+                            ]
+                            h_full_cols = [
+                                "date", "name", "code", "change_pct", "strategy",
+                                "score", "cs_score", "final", "ic", "icir", "pred_vol", "reason",
+                            ]
+                            _hcols = [c for c in (h_full_cols if h_all else h_base_cols) if c in _hdf.columns]
+                            _hist_defs = {
+                                "date":       {"header": "日期", "width": 102},
+                                "name":       {"header": "名称", "width": 92, "pinned": "left" if h_all else None},
+                                "code":       {"header": "代码", "width": 84},
+                                "change_pct": {"header": "涨幅%", "fmt": "%+.2f", "width": 82},
+                                "strategy":   {"header": "类型", "width": 94},
+                                "score":      {"header": "形态强度", "fmt": "%.2f", "width": 86},
+                                "cs_score":   {"header": "截面位", "fmt": "%.2f", "width": 76},
+                                "final":      {"header": "关注度", "fmt": "%.2f", "width": 78},
+                                "ic":         {"header": "实测IC", "width": 88},
+                                "icir":       {"header": "ICIR", "width": 88},
+                                "pred_vol":   {"header": "预期振幅%", "fmt": "%.2f", "width": 94},
+                                "reason":     {"header": "观察依据", "flex": 1, "minWidth": 240}
+                                              if not h_all else {"header": "观察依据", "width": 280},
+                            }
+                            _aggrid(
+                                _hdf[_hcols],
+                                _hist_defs,
+                                height=380,
+                                key="grid_hist_full" if h_all else "grid_hist_compact",
+                                left_cols=("reason",),
+                            )
+
+                    if show_mobile:
+                        with st.container(key=f"{m_key_prefix}hist"):
+                            _render_hist_cards(_hdf.to_dict("records"), page_key="m_hist_page", page_size=20)
+        except Exception as _he:
+            st.info(f"历史观察记录暂不可用：{_he}")
+
+        st.markdown("---")
+        st.markdown("#### 运行日志")
+        log_lines = (data.get("log") or [])[-20:]
+        if log_lines:
+            log_html = "<br>".join(
+                f'<span class="aw-log-t">{_esc(x.get("t", ""))}</span>{_esc(x.get("msg", ""))}'
+                for x in log_lines
+            )
+            st.markdown(f'<div class="aw-log">{log_html}</div>', unsafe_allow_html=True)
+        else:
+            st.caption("暂无运行日志")
+
+    # 诚实页脚（明确反映自动刷新真实状态）
+    refresh_note = (
+        "自动刷新已开启（每 15 秒局部检查最新快照，无整页闪烁）"
+        if is_auto_refresh
+        else "自动刷新已暂停（可点击顶部「立即刷新」手动更新）"
+    )
+    st.markdown(
+        f'<div class="aw-footer">{refresh_note} · 服务端扫描由 main.py 常驻进程驱动 · '
+        '信号观察台仅供信息参考，不构成任何投资建议。</div>',
+        unsafe_allow_html=True,
+    )
+
+
+@st.fragment(run_every=15)
+def _run_dashboard_auto() -> None:
+    _render_dashboard(is_auto_refresh=True)
+
+
+if st.session_state.get("aw_auto_refresh", True):
+    _run_dashboard_auto()
+else:
+    _render_dashboard(is_auto_refresh=False)
