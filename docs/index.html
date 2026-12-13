@@ -1,502 +1,2485 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-Hans">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大牛 · 信号观察台</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 <style>
-:root{
-  --bg:#0b0f14; --bg2:#0e141b; --card:#0f1620; --line:#1c2a3a;
-  --fg:#d8e0ea; --mut:#5b6b7d; --mut2:#8aa0b8;
-  --blue:#7fd7ff; --blue2:#63b3ff; --red:#ff6b6b; --green:#39d98a;
-  --amber:#ffb020; --orange:#ff8a1e; --pink:#ff3d76;
+/* ==========================================================
+   暖杏双端主题（与 web/app.py Streamlit 版同口径）
+   桌面 >=769px 宽屏 / 移动 <=768px 窄屏
+   所有主/次文字对比度 >= 4.5:1（WCAG AA），UI 图形 >= 3:1
+   ========================================================== */
+:root {
+  --aw-bg: #fdf8f2;
+  --aw-surface: #fffdf9;
+  --aw-surface-alt: #f9f0e4;
+  --aw-border: #e6d2b8;
+  --aw-border-strong: #d4b692;
+  --aw-text: #3b2617;
+  --aw-text-sub: #6b4f39;
+  --aw-text-muted: #75573e;
+  --aw-accent: #9a3412;
+  --aw-accent-deep: #7c2d12;
+  --aw-accent-mid: #b45309;
+  --aw-bar-fill: #c2590a;
+  --aw-bar-track: #ead9c5;
+  --aw-up-text: #b91c1c;
+  --aw-up-bg: #fef2f2;
+  --aw-up-bd: #fecaca;
+  --aw-dn-text: #15803d;
+  --aw-dn-bg: #f0fdf4;
+  --aw-dn-bd: #bbf7d0;
+  --aw-flat-text: #5c4330;
+  --aw-flat-bg: #f5efe6;
+  --aw-mono: ui-monospace, Menlo, Consolas, monospace;
 }
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--fg);
-  font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;}
-.wrap{max-width:1500px;margin:0 auto;padding:8px 14px 40px}
 
-/* ---------- 顶部状态条 ---------- */
-.head{display:flex;align-items:center;justify-content:space-between;gap:14px;
-  padding:10px 16px;background:linear-gradient(90deg,#101821,#0b0f14);
-  border:1px solid #1d2836;border-radius:10px;margin-bottom:10px;}
-.head .title{font-size:20px;font-weight:700;color:#7fd7ff;letter-spacing:.5px}
-.head .badge{background:#132234;border:1px solid #1f3a55;color:#63b3ff;
-  border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap}
-.head .badge.red{color:#ff6b6b}
-.head .badge.green{color:#39d98a}
-.head .sub{color:#5b6b7d;font-size:12px}
-.head .right{display:flex;gap:8px;align-items:center}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--aw-bg);
+  color: var(--aw-text);
+  font-family: "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-x: clip;
+}
+html[lang="zh-Hant"] body {
+  font-family: "PingFang TC", "Noto Sans CJK TC", "Microsoft JhengHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+}
 
-/* ---------- 指标卡 ---------- */
-.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:10px 0}
-.metric{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.metric .label{color:#6f8399;font-size:12px}
-.metric .value{color:#e8f2ff;font-size:26px;font-weight:800;margin-top:2px}
-.metric .value small{font-size:14px;color:var(--mut2)}
-.metric .help{color:var(--mut);font-size:11px;margin-top:4px}
-.caption{color:var(--mut);font-size:12px;margin:4px 0 12px}
+.aw-wrap {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 12px 20px 28px;
+}
 
-/* ---------- 漏斗流水线 ---------- */
-.funnel{background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:10px 14px;font-size:12.5px;color:#8aa0b8;margin-bottom:12px}
-.funnel b{color:#cfe6ff;margin:0 2px}
-.funnel .g{color:var(--green)}
-.funnel .arrow{color:#3f5670;margin:0 6px}
+/* ===== 顶部品牌与状态条 ===== */
+.aw-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+  background: linear-gradient(95deg, #fff8ee 0%, #fcf1e3 100%);
+  border: 1px solid var(--aw-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(130, 80, 30, .05);
+}
+.aw-brand { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.aw-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aw-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--aw-accent);
+  letter-spacing: .3px;
+  line-height: 1.25;
+}
+.aw-sub { color: var(--aw-text-sub); font-size: 13px; line-height: 1.4; }
+.aw-status-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.aw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fdf0dd;
+  border: 1px solid var(--aw-border-strong);
+  color: var(--aw-accent);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.aw-badge-live {
+  background: var(--aw-dn-bg);
+  border-color: var(--aw-dn-bd);
+  color: var(--aw-dn-text);
+}
+.aw-badge-snap {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+.aw-badge-neutral {
+  background: var(--aw-surface);
+  border-color: var(--aw-border);
+  color: var(--aw-text-sub);
+}
+.aw-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  flex-shrink: 0;
+}
 
-/* ---------- 主体两栏 ---------- */
-.body{display:grid;grid-template-columns:1fr 2fr;gap:12px;margin-bottom:12px}
-@media(max-width:1000px){.body{grid-template-columns:1fr}}
+/* ===== 工具条（视图模式 + 简/繁切换 + 自动刷新 + 立即刷新） ===== */
+.aw-ctrl-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.aw-ctrl-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aw-ctrl-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.aw-seg {
+  display: inline-flex;
+  align-items: center;
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border-strong);
+  border-radius: 9px;
+  padding: 2px;
+  gap: 2px;
+}
+.aw-seg button {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--aw-text-sub);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 11px;
+  min-height: 34px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.aw-seg button:hover {
+  background: var(--aw-surface-alt);
+  color: var(--aw-text);
+}
+.aw-seg button[aria-pressed="true"] {
+  background: #fef3c7;
+  color: var(--aw-accent);
+  border-color: var(--aw-accent-mid);
+  font-weight: 700;
+}
+.aw-seg button:focus-visible,
+.aw-btn:focus-visible,
+.aw-tab-btn:focus-visible,
+.aw-input:focus-visible,
+.aw-select:focus-visible,
+.aw-ms-btn:focus-visible,
+.aw-expander summary:focus-visible {
+  outline: 2px solid var(--aw-accent);
+  outline-offset: 2px;
+}
 
-/* 左栏：六类卡片 */
-h4.sec{color:#cfe6ff;font-size:15px;margin:6px 0 10px}
-.aw-card{background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:10px 12px;margin-bottom:8px}
-.aw-card .idx{color:#ffb020;font-weight:800;margin-right:6px}
-.aw-card .name{color:#eaf3ff;font-weight:700}
-.aw-card .tag{background:#1b2f14;border:1px solid #2f5a22;color:#8fe36a;
-  border-radius:5px;padding:0 6px;font-size:11px;margin-left:6px}
-.aw-card .desc{color:#6b7d92;font-size:12px;margin-top:4px}
-.aw-card .rule{color:#54677c;font-size:11px}
-.aw-card .done{color:#89f2c1;font-size:12px}
-.aw-card.on{border:1px solid rgba(255,255,255,.35);
-  background:linear-gradient(100deg,#ff8a1e 0%,#ff3d76 52%,#e3005c 100%);
-  box-shadow:0 4px 18px rgba(255,45,120,.30)}
-.aw-card.on .idx{color:#fff3e0;text-shadow:0 1px 2px rgba(0,0,0,.35)}
-.aw-card.on .name{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
-.aw-card.on .tag{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.55);color:#fff}
-.aw-card.on .desc,.aw-card.on .rule{color:rgba(255,255,255,.9) !important}
-.aw-card.on .done{color:#fff;font-weight:700}
+/* 暖色开关 */
+.aw-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #5c3a21;
+  min-height: 38px;
+  padding: 0 4px;
+}
+.aw-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.aw-switch-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  background: #d9c5ae;
+  border-radius: 999px;
+  transition: background .18s ease;
+  flex-shrink: 0;
+}
+.aw-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fffdf9;
+  box-shadow: 0 1px 3px rgba(59, 38, 23, .25);
+  transition: transform .18s ease;
+}
+.aw-switch input:checked + .aw-switch-track {
+  background: var(--aw-accent-mid);
+}
+.aw-switch input:checked + .aw-switch-track::after {
+  transform: translateX(16px);
+}
+.aw-switch input:focus-visible + .aw-switch-track {
+  outline: 2px solid var(--aw-accent);
+  outline-offset: 2px;
+}
 
-/* 右栏：当前标的 + 六维 */
-.cur{border:1px solid rgba(255,255,255,.35);
-  background:linear-gradient(100deg,#ff8a1e 0%,#ff3d76 52%,#e3005c 100%);
-  border-radius:10px;padding:14px;margin-bottom:10px;
-  box-shadow:0 4px 18px rgba(255,45,120,.30)}
-.cur .nm{font-size:18px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
-.cur .nm .code{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.55);
-  color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;margin-left:8px}
-.cur .d{color:rgba(255,255,255,.9);font-size:12.5px;margin-top:4px}
-.cur .d b{color:#fff}
-.mini-m{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.mini-m .m{background:rgba(0,0,0,.22);border-radius:8px;padding:8px 10px}
-.mini-m .l{color:rgba(255,255,255,.75);font-size:11px}
-.mini-m .v{color:#fff;font-size:17px;font-weight:800}
+.aw-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--aw-border-strong);
+  background: var(--aw-surface);
+  color: var(--aw-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.aw-btn:hover:not(:disabled) {
+  background: #fdf0dd;
+  border-color: var(--aw-accent-mid);
+  color: var(--aw-accent);
+}
+.aw-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
 
-.factor{background:var(--card);border:1px solid var(--line);border-radius:8px;
-  padding:6px 8px;margin:3px 0;font-size:12px}
-.factor .k{color:#7fd7ff}
-.factor .v{color:#ffb020}
-.factor .bars{color:#2f4a66;letter-spacing:1px}
-.factor .tip{color:#5b7189;font-size:11px}
-/* 六维拆解 · 3列网格（资金/周期/形态 + 日线/题材/均线） */
-.f6-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-.f6-cell{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-.f6-cell .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
-.f6-cell .k{color:#7fd7ff;font-weight:600}
-.f6-cell .v{color:#ffb020}
-.f6-cell .bars{color:#2f4a66;letter-spacing:1px}
-.f6-cell .tip{color:#5b7189;font-size:11px;margin-top:3px}
-.cs-card{background:var(--card);border:1px solid var(--line);border-radius:8px;
-  padding:10px 12px;margin-top:6px}
-.cs-card .hd{color:#7fd7ff;font-size:12px;margin-bottom:4px}
-.cs-row{font-size:11.5px;color:#8aa0b8;margin:2px 0}
+/* ===== 紧凑响应式 KPI 栅格 ===== */
+.aw-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0 8px;
+}
+.aw-kpi-card {
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-width: 0;
+  box-shadow: 0 1px 2px rgba(130, 80, 30, .04);
+}
+.aw-kpi-card.aw-kpi-regime {
+  background: linear-gradient(120deg, #fffaf2 0%, #fdf1e0 100%);
+  border-color: var(--aw-border-strong);
+}
+.aw-kpi-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--aw-text-sub);
+  line-height: 1.3;
+  margin-bottom: 4px;
+}
+.aw-kpi-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--aw-accent-deep);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-kpi-sub {
+  font-size: 12.5px;
+  color: var(--aw-text-muted);
+  margin-top: 3px;
+  line-height: 1.35;
+}
 
-/* 战报 */
-.wrap3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 12px}
+/* ===== 漏斗与扫描元信息条 ===== */
+.aw-funnel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--aw-text-sub);
+  line-height: 1.45;
+}
+.aw-funnel-steps {
+  display: block;
+  line-height: 1.5;
+}
+.aw-nowrap { white-space: nowrap; }
+.aw-funnel-bar b {
+  color: var(--aw-accent-deep);
+  font-variant-numeric: tabular-nums;
+}
+.aw-funnel-bar .aw-hit {
+  color: var(--aw-dn-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.aw-funnel-meta {
+  font-size: 12.5px;
+  color: var(--aw-text-muted);
+}
 
-/* 日志 */
-.log{background:#080c11;border:1px solid #16212d;border-radius:8px;padding:8px;
-  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:#7d93a8;
-  max-height:240px;overflow:auto;line-height:1.6}
+/* ===== 四分区 Tabs ===== */
+.aw-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  border-bottom: 1px solid var(--aw-border);
+  margin-bottom: 12px;
+}
+.aw-tab-btn {
+  appearance: none;
+  position: relative;
+  border: none;
+  background: transparent;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--aw-text-sub);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .15s ease;
+}
+.aw-tab-btn:hover { color: var(--aw-accent); }
+.aw-tab-btn[aria-selected="true"] { color: var(--aw-accent); }
+.aw-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: var(--aw-accent);
+  border-radius: 3px 3px 0 0;
+}
+.aw-tab-panel[hidden] { display: none !important; }
 
-/* ---------- 实时行情表 ---------- */
-.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-.toolbar input,.toolbar select,.toolbar button{background:#0f1620;color:#d8e0ea;
-  border:1px solid #1c2a3a;border-radius:6px;padding:6px 10px;font-size:13px}
-.toolbar input:focus,.toolbar select:focus{outline:none;border-color:#1f3a55}
-.toolbar button{cursor:pointer;background:#132234;color:#63b3ff}
-.toolbar button:hover{background:#1a2f45}
-.toolbar .count{color:var(--mut2);font-size:12px;margin-left:auto}
-.tbl-scroll{overflow:auto;border:1px solid var(--line);border-radius:8px;max-height:245px}
-table.rt{width:100%;border-collapse:collapse;font-size:13px}
-table.rt thead th{position:sticky;top:0;background:#101a24;color:#8aa0b8;
-  padding:8px 10px;text-align:left;cursor:pointer;user-select:none;white-space:nowrap;z-index:2}
-table.rt thead th:hover{color:#cfe6ff}
-table.rt thead th .arw{color:#63b3ff;font-size:10px}
-table.rt tbody tr:nth-child(even){background:#0d141c}
-table.rt tbody tr:nth-child(odd){background:#0b1017}
-table.rt tbody tr:hover{background:#101a24}
-table.rt td{padding:6px 10px;border-top:1px solid #131d28;white-space:nowrap}
-table.rt .up{color:#ff6b6b}
-table.rt .down{color:#39d98a}
-table.rt .flat{color:#8aa0b8}
-table.rt .name{color:#eaf3ff;font-weight:600}
-table.rt .code{color:#9fb6cc}
-table.rt .num{text-align:right;font-variant-numeric:tabular-nums}
-table.rt td.limit-up{background:rgba(255,107,107,.18);font-weight:700}
-table.rt td.limit-dn{background:rgba(57,217,138,.15);font-weight:700}
+/* ===== 筛选与表单控件 ===== */
+.aw-filter-row {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr 1.35fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+.aw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.aw-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5c3a21;
+}
+.aw-field-val {
+  color: var(--aw-accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.aw-input, .aw-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  background: var(--aw-surface);
+  color: var(--aw-text);
+  border: 1px solid var(--aw-border-strong);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+}
+.aw-select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b4f39' d='M2.2 4.2 6 8l3.8-3.8z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+}
+.aw-input::placeholder { color: #8c7059; }
+.aw-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 38px;
+  background: transparent;
+  cursor: pointer;
+}
+.aw-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--aw-bar-track);
+  border: 1px solid var(--aw-border);
+}
+.aw-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--aw-accent-mid);
+  border: 2px solid var(--aw-surface);
+  box-shadow: 0 1px 3px rgba(124, 45, 18, .35);
+  margin-top: -7px;
+}
+.aw-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--aw-bar-track);
+  border: 1px solid var(--aw-border);
+}
+.aw-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--aw-accent-mid);
+  border: 2px solid var(--aw-surface);
+  box-shadow: 0 1px 3px rgba(124, 45, 18, .35);
+}
 
-/* ---------- 中长期观察 ---------- */
-h4.sec{margin-top:20px}
-table.lt{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
-table.lt th{background:#101a24;color:#8aa0b8;padding:8px 10px;text-align:center}
-table.lt td{padding:7px 10px;border-top:1px solid #131d28;text-align:center}
-table.lt tbody tr:nth-child(even){background:#0d141c}
-table.lt tbody tr:nth-child(odd){background:#0b1017}
-table.lt .up{color:#ff6b6b}
-table.lt .down{color:#39d98a}
+/* 多选下拉（类型筛选） */
+.aw-ms { position: relative; }
+.aw-ms-btn {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 32px 6px 10px;
+  background: var(--aw-surface);
+  color: var(--aw-text);
+  border: 1px solid var(--aw-border-strong);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+}
+.aw-ms-btn::after {
+  content: "▾";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--aw-text-sub);
+  pointer-events: none;
+}
+.aw-ms-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border-strong);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(59, 38, 23, .14);
+  padding: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.aw-ms-menu[hidden] { display: none; }
+.aw-ms-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--aw-text);
+}
+.aw-ms-opt:hover { background: #fdf0dd; }
+.aw-ms-opt-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.aw-ms-opt input { accent-color: var(--aw-accent-mid); width: 16px; height: 16px; }
+.aw-ms-cnt {
+  font-size: 12px;
+  color: var(--aw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.aw-ms-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--aw-border);
+}
+.aw-ms-clear {
+  background: transparent;
+  border: none;
+  color: var(--aw-accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 3px 6px;
+}
 
-hr.sep{border:0;border-top:1px solid #16212d;margin:22px 0}
-.foot{margin-top:30px;padding-top:14px;border-top:1px solid #16212d;
-  color:#5b6b7d;font-size:12px;text-align:center}
-.foot .live{display:inline-block;width:8px;height:8px;border-radius:50%;
-  background:#39d98a;margin-right:6px;animation:pulse 1.6s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-.status-msg{color:#63b3ff;font-size:12px}
+.aw-caption {
+  color: var(--aw-text-muted);
+  font-size: 13px;
+  margin: 0 0 8px;
+  line-height: 1.45;
+}
+.aw-sec-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--aw-accent-deep);
+  margin: 0 0 10px;
+  line-height: 1.35;
+}
+.aw-hr {
+  border: 0;
+  border-top: 1px solid var(--aw-border);
+  margin: 18px 0;
+}
+.aw-empty {
+  background: #fbf4ea;
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  color: var(--aw-text-sub);
+  font-size: 13.5px;
+}
+
+/* ===== 涨跌幅高对比胶囊 ===== */
+.aw-chg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.aw-chg-up { background: var(--aw-up-bg); color: var(--aw-up-text); border: 1px solid var(--aw-up-bd); }
+.aw-chg-dn { background: var(--aw-dn-bg); color: var(--aw-dn-text); border: 1px solid var(--aw-dn-bd); }
+.aw-chg-flat { background: var(--aw-flat-bg); color: var(--aw-flat-text); border: 1px solid var(--aw-border); }
+
+/* ===== 桌面宽表（对标 AgGrid 暖杏表格） ===== */
+.aw-table-wrap {
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  background: var(--aw-surface);
+  overflow: auto;
+  max-height: 520px;
+  box-shadow: 0 1px 3px rgba(130, 80, 30, .04);
+}
+table.aw-tbl {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+table.aw-tbl thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f7ead8;
+  color: #5c3a21;
+  font-weight: 700;
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--aw-border);
+  white-space: nowrap;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+table.aw-tbl thead th.left { text-align: left; }
+table.aw-tbl thead th:hover { background: #f2dfc6; color: var(--aw-accent); }
+table.aw-tbl thead th .arw {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--aw-accent);
+}
+table.aw-tbl tbody tr { background: var(--aw-surface); }
+table.aw-tbl tbody tr:nth-child(even) { background: #fdf7ef; }
+table.aw-tbl tbody tr:hover { background: #faeedd; }
+table.aw-tbl tbody tr.clickable { cursor: pointer; }
+table.aw-tbl td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f0e2d0;
+  color: var(--aw-text);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+table.aw-tbl td.left {
+  text-align: left;
+  white-space: normal;
+  min-width: 240px;
+  line-height: 1.45;
+}
+table.aw-tbl td.code-cell {
+  font-family: var(--aw-mono);
+  font-size: 12.5px;
+  color: var(--aw-text-sub);
+  font-weight: 600;
+}
+table.aw-tbl td.name-cell {
+  font-weight: 700;
+  color: var(--aw-accent-deep);
+}
+table.aw-tbl td.up { color: var(--aw-up-text); font-weight: 700; }
+table.aw-tbl td.dn { color: var(--aw-dn-text); font-weight: 700; }
+table.aw-tbl td.flat { color: var(--aw-flat-text); }
+table.aw-tbl td.att-cell { color: var(--aw-accent); font-weight: 800; }
+
+/* 展开全部专业列时左固定「名称」列 */
+table.aw-tbl.sticky-first th:first-child,
+table.aw-tbl.sticky-first td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-shadow: 2px 0 6px rgba(130, 80, 30, .08);
+}
+table.aw-tbl.sticky-first thead th:first-child {
+  z-index: 5;
+  background: #f7ead8;
+}
+table.aw-tbl.sticky-first tbody tr:nth-child(odd) td:first-child { background: var(--aw-surface); }
+table.aw-tbl.sticky-first tbody tr:nth-child(even) td:first-child { background: #fdf7ef; }
+table.aw-tbl.sticky-first tbody tr:hover td:first-child { background: #faeedd; }
+
+/* ===== 折叠条（移动端筛选 / 未命中策略） ===== */
+.aw-expander {
+  background: #fbf4ea;
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+.aw-expander summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--aw-text);
+  cursor: pointer;
+  user-select: none;
+}
+.aw-expander summary::-webkit-details-marker { display: none; }
+.aw-expander summary::after {
+  content: "▾";
+  font-size: 13px;
+  color: var(--aw-text-sub);
+  transition: transform .18s ease;
+}
+.aw-expander[open] summary::after { transform: rotate(180deg); }
+.aw-expander-body {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--aw-border);
+  background: var(--aw-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ===== 移动端 / 卡片视图：标的卡片列表 ===== */
+.aw-stock-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+.aw-stock-card {
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 12px;
+  padding: 12px 13px;
+  min-width: 0;
+  box-shadow: 0 1px 3px rgba(130, 80, 30, .05);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.aw-stock-card.clickable { cursor: pointer; }
+.aw-stock-card.clickable:hover {
+  border-color: var(--aw-accent-mid);
+  box-shadow: 0 3px 10px rgba(154, 52, 18, .1);
+}
+.aw-sc-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.aw-sc-id { min-width: 0; }
+.aw-sc-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.aw-sc-name { font-size: 16px; font-weight: 800; color: var(--aw-text); line-height: 1.25; }
+.aw-sc-code {
+  font-size: 12.5px;
+  color: var(--aw-text-sub);
+  font-family: var(--aw-mono);
+  font-weight: 600;
+}
+.aw-sc-strat {
+  display: inline-block;
+  margin-top: 4px;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.aw-sc-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.aw-sc-price {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--aw-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.aw-sc-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid #f2e4d3;
+  border-bottom: 1px solid #f2e4d3;
+  margin-bottom: 8px;
+}
+.aw-sc-m { min-width: 0; }
+.aw-sc-mk { font-size: 12px; color: var(--aw-text-sub); line-height: 1.25; }
+.aw-sc-mv {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--aw-accent-deep);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+.aw-sc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.aw-sc-pill {
+  background: var(--aw-surface-alt);
+  border: 1px solid var(--aw-border);
+  color: var(--aw-text-sub);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.aw-sc-reason {
+  font-size: 13px;
+  color: #4a3525;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.aw-pager {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.aw-pager-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.aw-pager-btns .aw-btn { min-height: 44px; width: 100%; }
+
+/* ===== 拆解 & 策略 ===== */
+.aw-detail-picker {
+  max-width: 640px;
+  margin-bottom: 12px;
+}
+.aw-detail-cols {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.aw-card {
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(130, 80, 30, .05);
+}
+.aw-hero-card {
+  background: linear-gradient(115deg, #9a3412 0%, #b45309 60%, #7c2d12 100%);
+  border: 1px solid #7c2d12;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(154, 52, 18, .22);
+}
+.aw-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.aw-hero-name {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aw-hero-code {
+  background: rgba(255, 255, 255, .18);
+  border: 1px solid rgba(255, 255, 255, .4);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--aw-mono);
+}
+.aw-hero-price-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aw-hero-price {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+.aw-hero-meta {
+  font-size: 13px;
+  color: rgba(255, 255, 255, .94);
+  line-height: 1.55;
+  margin-top: 4px;
+}
+.aw-hero-reason {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, .24);
+  font-size: 13px;
+  color: #ffffff;
+  line-height: 1.5;
+}
+
+.aw-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.aw-detail-item {
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  min-width: 0;
+}
+.aw-detail-k { font-size: 12.5px; color: var(--aw-text-sub); font-weight: 600; }
+.aw-detail-v {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--aw-accent-deep);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.aw-detail-sub { font-size: 12px; color: var(--aw-text-muted); margin-top: 2px; line-height: 1.35; }
+
+.aw-risk-box {
+  background: #fef7eb;
+  border: 1px solid #e6c697;
+  border-left: 4px solid var(--aw-accent-mid);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: #4a2f18;
+  line-height: 1.55;
+}
+.aw-risk-box b { color: var(--aw-accent); }
+
+/* 六维因子拆解 */
+.aw-factor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.aw-factor {
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  min-width: 0;
+}
+.aw-factor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.aw-factor-k { color: var(--aw-accent); font-weight: 700; }
+.aw-factor-v { color: var(--aw-accent-deep); font-weight: 700; font-variant-numeric: tabular-nums; }
+.aw-bar-track {
+  width: 100%;
+  height: 8px;
+  background: var(--aw-bar-track);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+.aw-bar-fill {
+  height: 100%;
+  background: var(--aw-bar-fill);
+  border-radius: 999px;
+}
+.aw-factor-tip {
+  color: var(--aw-text-sub);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.aw-fin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.aw-fin-chip {
+  background: var(--aw-surface-alt);
+  border: 1px solid var(--aw-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+.aw-fin-chip .fk { color: var(--aw-text-sub); display: block; }
+.aw-fin-chip .fv { color: var(--aw-accent-deep); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 策略卡片栅格 */
+.aw-strat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+.aw-strat-card {
+  background: var(--aw-surface);
+  border: 1px solid var(--aw-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  min-width: 0;
+  box-shadow: 0 1px 3px rgba(130, 80, 30, .05);
+}
+.aw-strat-card.on {
+  border-color: #9a3412;
+  background: linear-gradient(120deg, #9a3412 0%, #b45309 75%, #7c2d12 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(154, 52, 18, .22);
+}
+.aw-strat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.aw-strat-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--aw-text);
+}
+.aw-strat-card.on .aw-strat-title { color: #ffffff; }
+.aw-strat-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 800;
+}
+.aw-strat-card.on .aw-strat-idx { background: rgba(255, 255, 255, .2); color: #ffffff; }
+.aw-strat-tag {
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.aw-strat-card.on .aw-strat-tag {
+  background: rgba(255, 255, 255, .2);
+  border-color: rgba(255, 255, 255, .5);
+  color: #ffffff;
+}
+.aw-strat-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--aw-dn-text);
+  white-space: nowrap;
+}
+.aw-strat-card.on .aw-strat-count { color: #ffffff; }
+.aw-strat-desc { font-size: 13px; color: var(--aw-text); margin-top: 3px; line-height: 1.45; }
+.aw-strat-rule { font-size: 12.5px; color: var(--aw-text-sub); margin-top: 4px; line-height: 1.45; }
+.aw-strat-card.on .aw-strat-desc,
+.aw-strat-card.on .aw-strat-rule { color: rgba(255, 255, 255, .94); }
+
+/* 战报卡片 & 运行日志 */
+.aw-war-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.aw-log {
+  background: #fbf3e8;
+  border: 1px solid var(--aw-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: var(--aw-mono);
+  font-size: 12.5px;
+  color: #4a3525;
+  max-height: 300px;
+  overflow: auto;
+  line-height: 1.65;
+}
+.aw-log-t { color: var(--aw-text-muted); margin-right: 8px; }
+
+/* 页脚 */
+.aw-footer {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--aw-border);
+  font-size: 12.5px;
+  color: var(--aw-text-muted);
+  line-height: 1.55;
+}
+
+/* ==========================================================
+   双套 UI 切换逻辑：自动响应式 / 强制桌面 / 强制手机
+   ========================================================== */
+body[data-view="desktop"] .aw-mobile-only { display: none !important; }
+body[data-view="mobile"] .aw-desktop-only { display: none !important; }
+
+@media (min-width: 769px) {
+  body[data-view="auto"] .aw-mobile-only { display: none !important; }
+}
+@media (max-width: 960px) {
+  .aw-detail-cols { grid-template-columns: minmax(0, 1fr); }
+  .aw-filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 768px) {
+  body[data-view="auto"] .aw-desktop-only { display: none !important; }
+
+  .aw-wrap { padding: 8px 11px 22px; }
+
+  /* 手机顶栏紧凑 */
+  .aw-topbar { padding: 9px 12px; gap: 6px; margin-bottom: 6px; }
+  .aw-title { font-size: 17px; }
+  .aw-sub { display: none; }
+  .aw-status-group { justify-content: flex-start; gap: 6px; }
+  .aw-badge { font-size: 12.5px; padding: 2px 8px; }
+
+  /* 手机工具条紧凑 + 触控目标 >= 40px */
+  .aw-ctrl-bar { gap: 6px; margin-bottom: 8px; }
+  .aw-ctrl-left { width: 100%; justify-content: space-between; }
+  .aw-ctrl-right { width: 100%; justify-content: space-between; }
+  .aw-seg button { min-height: 40px; padding: 4px 9px; font-size: 13px; }
+  .aw-btn { min-height: 40px; padding: 5px 12px; font-size: 13px; }
+  .aw-switch { min-height: 40px; font-size: 13px; }
+
+  /* 手机 2 列超紧凑 KPI + 市场横条 */
+  .aw-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 2px 0 6px;
+  }
+  .aw-kpi-card { padding: 7px 10px; }
+  .aw-kpi-card:not(.aw-kpi-regime) .aw-kpi-sub { display: none; }
+  .aw-kpi-label { font-size: 12.5px; margin-bottom: 2px; }
+  .aw-kpi-val { font-size: 20px; }
+  .aw-kpi-sub { font-size: 12.5px; }
+  .aw-kpi-card.aw-kpi-regime {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 11px;
+  }
+  .aw-kpi-card.aw-kpi-regime .aw-kpi-label { margin-bottom: 0; }
+  .aw-kpi-card.aw-kpi-regime .aw-kpi-val { font-size: 17px; }
+  .aw-kpi-card.aw-kpi-regime .aw-kpi-sub { margin-top: 0; }
+
+  /* 手机漏斗条紧凑 */
+  .aw-funnel-bar { padding: 7px 10px; font-size: 12.5px; gap: 4px; margin-bottom: 8px; }
+  .aw-funnel-meta { font-size: 12.5px; }
+
+  /* 手机 4 个 Tab 齐平不溢出 */
+  .aw-tabs { gap: 2px; justify-content: space-between; margin-bottom: 10px; }
+  .aw-tab-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 6px 4px;
+    font-size: 13px;
+    min-height: 44px;
+  }
+
+  /* 手机单列卡片 & 触控目标 >= 44px */
+  .aw-stock-list { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .aw-sc-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 7px 0; }
+  .aw-sc-mk { font-size: 12px; }
+  .aw-sc-mv { font-size: 13.5px; }
+  .aw-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aw-factor-grid { grid-template-columns: minmax(0, 1fr); }
+  .aw-strat-grid { grid-template-columns: minmax(0, 1fr); }
+  .aw-fin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aw-war-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .aw-input, .aw-select, .aw-ms-btn { min-height: 44px; font-size: 14px; }
+  .aw-log { font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
 </style>
 </head>
-<body>
-<div class="wrap">
+<body data-view="auto">
+<div class="aw-wrap">
 
-<!-- ============ 顶部状态条 ============ -->
-<div class="head">
-  <div>
-    <div class="title">大牛 · 信号观察台 <span class="badge">观察</span></div>
-    <div class="sub">实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议</div>
-  </div>
-  <div class="right">
-    <span class="badge" id="modeBadge">实时</span>
-    <span class="badge red">● 运行中</span>
-    <span class="badge" id="roundBadge">0 轮</span>
-    <span class="badge green" id="srcBadge">tencent</span>
-  </div>
-</div>
+  <!-- 1) 顶部品牌与状态条 -->
+  <header class="aw-topbar" id="topbar"></header>
 
-<!-- ============ 指标 ============ -->
-<div class="metrics" id="metricsRow"></div>
-<div class="caption" id="captionLine">加载中…</div>
-
-<!-- ============ 漏斗流水线 ============ -->
-<div class="funnel" id="funnelLine">加载中…</div>
-
-<div class="body">
-  <!-- 左栏：六类观察卡片 -->
-  <div>
-    <h4 class="sec">六个观察类型</h4>
-    <div id="strategyCards">加载中…</div>
+  <!-- 2) 紧凑工具条：视图切换 + 简/繁切换 + 自动刷新 + 立即刷新 -->
+  <div class="aw-ctrl-bar" id="ctrlBar">
+    <div class="aw-ctrl-left">
+      <div class="aw-seg" role="group" id="viewModeSeg" aria-label="布局视图">
+        <button type="button" data-mode="auto" aria-pressed="true"></button>
+        <button type="button" data-mode="desktop" aria-pressed="false"></button>
+        <button type="button" data-mode="mobile" aria-pressed="false"></button>
+      </div>
+      <div class="aw-seg" role="group" id="langSeg" aria-label="简繁切换">
+        <button type="button" data-lang="zh-Hans" aria-pressed="true">简</button>
+        <button type="button" data-lang="zh-Hant" aria-pressed="false">繁</button>
+      </div>
+    </div>
+    <div class="aw-ctrl-right">
+      <label class="aw-switch" for="autoRefreshChk">
+        <input type="checkbox" id="autoRefreshChk" checked>
+        <span class="aw-switch-track" aria-hidden="true"></span>
+        <span id="autoRefreshLabel"></span>
+      </label>
+      <button type="button" class="aw-btn" id="refreshNowBtn"></button>
+    </div>
   </div>
 
-  <!-- 右栏：当前标的 + 六维 + 实时行情 -->
-  <div>
-    <h4 class="sec">当前标的（六维拆解·描述性）</h4>
-    <div id="curTarget" class="cur">加载中…</div>
-    <div id="factorBox"></div>
+  <!-- 3) 紧凑响应式 KPI 栅格 -->
+  <section class="aw-kpi-grid" id="kpiGrid" aria-label="核心指标"></section>
 
-    <h4 class="sec" style="margin-top:16px">观察记录 · <span id="recCount">50</span> 条</h4>
+  <!-- 4) 合并漏斗 + 扫描元信息条 -->
+  <div class="aw-funnel-bar" id="funnelBar"></div>
 
-    <div class="toolbar">
-      <input type="text" id="searchBox" placeholder="代码 / 名称 / 依据 搜索…">
-      <select id="chgFilter">
-        <option value="">全部类型</option>
-        <option value="up">上涨</option>
-        <option value="dn">下跌</option>
-      </select>
-      <button id="sortChg">按关注度排序</button>
-      <span class="count" id="rowCount">0 / 50</span>
+  <!-- 5) 四个顶层分区 Tabs -->
+  <nav class="aw-tabs" role="tablist" id="tabList">
+    <button type="button" class="aw-tab-btn" role="tab" id="tab-btn-obs" data-tab="obs" aria-controls="panel-obs" aria-selected="true"></button>
+    <button type="button" class="aw-tab-btn" role="tab" id="tab-btn-detail" data-tab="detail" aria-controls="panel-detail" aria-selected="false"></button>
+    <button type="button" class="aw-tab-btn" role="tab" id="tab-btn-lt" data-tab="lt" aria-controls="panel-lt" aria-selected="false"></button>
+    <button type="button" class="aw-tab-btn" role="tab" id="tab-btn-log" data-tab="log" aria-controls="panel-log" aria-selected="false"></button>
+  </nav>
+
+  <!-- Tab 1: 观察记录（桌面宽表 + 手机卡片双套 UI） -->
+  <section class="aw-tab-panel" id="panel-obs" role="tabpanel" aria-labelledby="tab-btn-obs">
+    <!-- 桌面端 -->
+    <div class="aw-desktop-only" id="obsDesktop">
+      <div class="aw-filter-row">
+        <div class="aw-field">
+          <div class="aw-field-label"><span id="dStratLbl"></span></div>
+          <div class="aw-ms" id="dStratMs">
+            <button type="button" class="aw-ms-btn" id="dStratBtn" aria-expanded="false"></button>
+            <div class="aw-ms-menu" id="dStratMenu" hidden></div>
+          </div>
+        </div>
+        <div class="aw-field">
+          <div class="aw-field-label">
+            <span id="dMinLbl"></span>
+            <span class="aw-field-val" id="dMinVal">0.0</span>
+          </div>
+          <input type="range" class="aw-range" id="dMinRange" min="0" max="6" step="0.1" value="0">
+        </div>
+        <div class="aw-field">
+          <div class="aw-field-label"><span id="dKwLbl"></span></div>
+          <input type="search" class="aw-input" id="dKwInput" autocomplete="off">
+        </div>
+        <div class="aw-field" style="align-self:end">
+          <label class="aw-switch" for="dAllColsChk">
+            <input type="checkbox" id="dAllColsChk">
+            <span class="aw-switch-track" aria-hidden="true"></span>
+            <span id="dAllColsLbl"></span>
+          </label>
+        </div>
+      </div>
+      <div class="aw-caption" id="dObsCaption"></div>
+      <div class="aw-table-wrap" id="dObsTableWrap"></div>
     </div>
 
-    <div class="tbl-scroll">
-      <table class="rt" id="quoteTable">
-        <thead>
-          <tr>
-            <th data-k="code">代码</th>
-            <th data-k="name">名称</th>
-            <th data-k="price">价格</th>
-            <th data-k="chgp" class="num">涨幅%</th>
-            <th data-k="turnover" class="num">换手%</th>
-            <th data-k="strategy">类型</th>
-            <th data-k="shape">形态</th>
-            <th data-k="score" class="num">形态强度</th>
-            <th data-k="cs_score" class="num">截面位</th>
-            <th data-k="final" class="num">关注度</th>
-            <th data-k="pred_vol" class="num">预期振幅%</th>
-            <th data-k="fin_score" class="num">财务分</th>
-            <th data-k="reason">观察依据</th>
-          </tr>
-        </thead>
-        <tbody id="quoteBody"><tr><td colspan="13" class="status-msg">加载观察记录…</td></tr></tbody>
-      </table>
+    <!-- 移动端 -->
+    <div class="aw-mobile-only" id="obsMobile">
+      <details class="aw-expander" id="mFilterExp">
+        <summary id="mFilterSummary"></summary>
+        <div class="aw-expander-body">
+          <div class="aw-field">
+            <div class="aw-field-label"><span id="mKwLbl"></span></div>
+            <input type="search" class="aw-input" id="mKwInput" autocomplete="off">
+          </div>
+          <div class="aw-field">
+            <div class="aw-field-label"><span id="mStratLbl"></span></div>
+            <div class="aw-ms" id="mStratMs">
+              <button type="button" class="aw-ms-btn" id="mStratBtn" aria-expanded="false"></button>
+              <div class="aw-ms-menu" id="mStratMenu" hidden></div>
+            </div>
+          </div>
+          <div class="aw-field">
+            <div class="aw-field-label">
+              <span id="mMinLbl"></span>
+              <span class="aw-field-val" id="mMinVal">0.0</span>
+            </div>
+            <input type="range" class="aw-range" id="mMinRange" min="0" max="6" step="0.1" value="0">
+          </div>
+          <div class="aw-field">
+            <div class="aw-field-label"><span id="mSortLbl"></span></div>
+            <select class="aw-select" id="mSortSelect"></select>
+          </div>
+        </div>
+      </details>
+      <div id="mObsCards"></div>
     </div>
+  </section>
 
-    <h4 class="sec">当日战报</h4>
-    <div class="wrap3" id="warReport"></div>
-  </div>
-</div>
+  <!-- Tab 2: 拆解 & 策略 -->
+  <section class="aw-tab-panel" id="panel-detail" role="tabpanel" aria-labelledby="tab-btn-detail" hidden>
+    <div id="detailTargetArea"></div>
+    <hr class="aw-hr">
+    <div id="strategyArea"></div>
+  </section>
 
-<hr class="sep">
+  <!-- Tab 3: 中长期 -->
+  <section class="aw-tab-panel" id="panel-lt" role="tabpanel" aria-labelledby="tab-btn-lt" hidden>
+    <h2 class="aw-sec-title" id="ltTitle"></h2>
+    <div class="aw-caption" id="ltCaption"></div>
+    <div class="aw-desktop-only" id="ltDesktop"></div>
+    <div class="aw-mobile-only" id="ltMobile"></div>
+  </section>
 
-<!-- ============ 中长期观察 ============ -->
-<h4 class="sec">中长期观察（月线级 · 反向买弱 + 财务成长）</h4>
-<div class="caption">实证：60日持有，反向Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。低位置+深回撤+高成长，仅供参考。</div>
-<div class="tbl-scroll" style="max-height:380px">
-  <table class="lt" id="ltTable">
-    <thead><tr>
-      <th>代码</th><th>位置</th><th>26周动量%</th><th>回撤%</th>
-      <th>营收增速%</th><th>财务分</th><th>报告期</th><th>观察分</th>
-    </tr></thead>
-    <tbody id="ltBody"><tr><td colspan="8" class="status-msg">加载中…</td></tr></tbody>
-  </table>
-</div>
+  <!-- Tab 4: 战报 & 日志 -->
+  <section class="aw-tab-panel" id="panel-log" role="tabpanel" aria-labelledby="tab-btn-log" hidden>
+    <h2 class="aw-sec-title" id="warTitle"></h2>
+    <div class="aw-war-grid" id="warGrid"></div>
+    <hr class="aw-hr">
+    <h2 class="aw-sec-title" id="logTitle"></h2>
+    <div id="logArea"></div>
+  </section>
 
-<hr class="sep">
-
-<h4 class="sec">运行日志</h4>
-<div class="log" id="logBox">加载中…</div>
-
-<div class="foot">
-  <span class="live"></span>观察记录行情字段实时刷新（浏览器直连腾讯行情接口 qt.gtimg.cn · 每20秒）<br>
-  信号观察台 · 仅供信息参考 · 不构成任何投资建议
-</div>
-
+  <!-- 页脚 -->
+  <footer class="aw-footer" id="footerBar"></footer>
 </div>
 
 <script src="snapshot.js"></script>
 <script>
 /* ============================================================
-   大牛 · 信号观察台 · 观察记录渲染
+   大牛 · 信号观察台（静态演示站 · 双布局 + 全站简繁切换）
+   数据逻辑保持与原 docs/index.html 完全一致（snapshot.js + qt.gtimg.cn）
    ============================================================ */
-(function(){
+(function () {
   'use strict';
-  const SNAP = (window.AW_SNAPSHOT || {});
-  const S = SNAP.strategies || [];
-  const stats = SNAP.stats || {};
-  const reg = (stats.regime) || {};
-  const today = SNAP.today || {};
-  const R = {};            // code -> quote
-  const sortKey = 'chgp', sortAsc = false;
-  let search='', chgF='', limF='';
-  let autoOn = true;
 
-  /* ---------- 渲染：顶部指标 ---------- */
-  const rgName = {bull:'牛市',range:'震荡',weak:'偏弱',bear:'熊市'}[reg.regime]||'未知';
-  const rgAct = {bull:'可满仓',range:'半仓观察',weak:'半仓',bear:'空仓观察'}[reg.regime]||'观望';
-  const rgUp = reg.up_ratio? (reg.up_ratio*100).toFixed(0)+'%':'—';
-  const gate = reg.gate!=null? reg.gate : '—';
+  /* ---------- 1) 简繁转换引擎（与 web/app.py OpenCC s2tw / t2s 同口径） ---------- */
+  const ZH_RAW = {"s2t_k":"㐷㐹㐽㑇㑈㑔㑩㓥㓰㔉㖊㖞㘎㚯㛀㛣㛤㟆㟥㡎㤘㤽㥪㧏㧐㧑㧟㧰㨫㭎㭏㭤㭴㱩㱮㲿㳔㳕㳠㳡㳽㴋㶉㶶㶽㺍㻅䀥䁖䂵䃅䅉䅟䇲䉤䌶䌷䌸䌹䌺䌻䌼䌽䌾䌿䍀䍁䍠䎬䏝䓓䓕䓖䓨䗖䙌䙓䜣䜤䜧䜩䝙䞍䞐䟢䥺䥽䥾䦂䦃䦅䦆䦶䦷䩄䯄䯅䲝䲟䲠䲡䲢䲣䴓䴔䴕䴖䴗䴘䴙䶮万与丑专业丛东丝丢两严丧个丰临为丽举么义乌乐乔习乡书买乱争于亏云亘亚产亩亲亵亸亿仅仆从仑仓仪们价众优伙会伛伞伟传伡伣伤伥伦伧伪伫体余佣佥侠侣侥侦侧侨侩侪侬侭俣俦俨俩俪俫俭债倾偬偻偾偿傤傥傧储傩儿兑兖党兰关兴兹养兽冁内冈册写军农冯冲决况冻净凄准凉减凑凛几凤凫凭凯凶击凿刍划刘则刚创删别刬刭刹刽刾刿剀剂剐剑剥剧劝办务劢动励劲劳势勋勚匀匦匮区医华协单卖占卢卤卧卫却卺厂厅历厉压厌厍厐厕厘厢厣厦厨厩厮县叁参叆叇双发变叙叠台叶号叹叽吁后吓吕吗吨听启吴呐呒呓呕呖呗员呙呛呜咏咙咛咝咤咨咸响哑哒哓哔哕哗哙哜哝哟唛唝唠唡唢唤啧啬啭啮啯啰啴啸喷喽喾嗫嗳嘘嘤嘱噜嚣团园囱围囵国图圆圣圹场坏块坚坛坜坝坞坟坠垄垅垆垒垦垩垫垭垯垱垲垴埘埙埚堑堕塆墙壮声壳壶壸处备复够头夸夹夺奁奂奋奖奥妆妇妈妩妪妫姗姹娄娅娆娇娈娱娲娴婳婴婵婶媪媭嫒嫔嫱嬷孙学孪宁宝实宠审宪宫宽宾寝对寻导寿将尔尘尝尧尴尸尽层屃屉届属屡屦屿岁岂岖岗岘岚岛岩岭岳岽岿峃峄峡峣峤峥峦崂崃崄崭嵘嵚嵝巅巩巯币帅师帏帐帘帜带帧帮帱帻帼幂干并广庄庆庐庑库应庙庞废庼廪开异弃弑张弥弪弯弹强归当录彟彦彨彻征径徕忆忏忧忾怀态怂怃怄怅怆怜总怼怿恋恒恳恶恸恹恺恻恼恽悦悫悬悭悮悯惊惧惨惩惫惬惭惮惯愠愤愦愿慑慭懑懒懔戆戋戏戗战戬戯户扑托执扩扪扫扬扰抚抛抟抠抡抢护报担拟拢拣拥拦拧拨择挂挚挛挜挝挞挟挠挡挢挣挤挥挦捝捞损捡换捣据掳掴掷掸掺掼揽揾揿搀搁搂搄搅携摄摅摆摇摈摊撄撑撵撷撸撺擜擞攒敌敚敛敩数斋斓斗斩断无旧时旷旸昙昵昼昽显晋晒晓晔晕晖暂暧术朴机杀杂权杠条来杨杩杰极构枞枢枣枥枧枨枪枫枭柜柠柽栀栅标栈栉栊栋栌栎栏树栖栗样栾桠桡桢档桤桥桦桧桨桩桪梦梼梾梿检棁棂椁椝椟椠椢椤椫椭椮楼榄榅榇榈榉榝槚槛槟槠横樯樱橥橱橹橼檩欢欤欧歼殁殇残殒殓殚殡殴毁毂毕毙毡毵氇气氢氩氲汇汉汤汹沄沟没沣沤沥沦沧沨沩沪泞泪泶泷泸泺泻泼泽泾洁洒洼浃浅浆浇浈浉浊测浍济浏浐浑浒浓浔浕涂涌涚涛涝涞涟涠涡涢涣涤润涧涨涩淀渊渌渍渎渐渑渔渖渗温游湾湿溁溃溅溆溇滗滚滞滟滠满滢滤滥滦滨滩滪潆潇潋潍潜潴澛澜濑濒灏灭灯灵灾灿炀炉炖炜炝点炼炽烁烂烃烛烟烦烧烨烩烫烬热焕焖焘煴熏爱爷牍牦牵牺犊状犷犸犹狈狝狞独狭狮狯狰狱狲猃猎猕猡猪猫猬献獭玑玙玚玛玮环现玱玺珐珑珰珲琎琏琐琼瑶瑷瑸璎瓒瓮瓯电画畅畴疖疗疟疠疡疬疭疮疯疱疴痈痉痒痖痨痪痫瘅瘆瘗瘘瘪瘫瘾瘿癞癣癫皑皱皲盏盐监盖盗盘眍眦眬睁睐睑瞆瞒瞩矫矶矾矿砀码砖砗砚砜砺砻砾础硁硕硖硗硙硚确硵硷碍碛碜碱礼祃祎祢祯祷祸禀禄禅离秃秆种积称秽秾稆税稣稳穑穞穷窃窍窎窑窜窝窥窦窭竖竞笃笋笔笕笺笼笾筑筚筛筜筝筹筼签筿简箓箦箧箨箩箪箫篑篓篮篯篱簖籁籴类籼粜粝粤粪粮糁糇糍紧絷緼縆纟纠纡红纣纤纥约级纨纩纪纫纬纭纮纯纰纱纲纳纴纵纶纷纸纹纺纻纼纽纾线绀绁绂练组绅细织终绉绊绋绌绍绎经绐绑绒结绔绕绖绗绘给绚绛络绝绞统绠绡绢绣绤绥绦继绨绩绪绫绬续绮绯绰绱绲绳维绵绶绷绸绹绺绻综绽绾绿缀缁缂缃缄缅缆缇缈缉缊缋缌缍缎缏缐缑缒缓缔缕编缗缘缙缚缛缜缝缞缟缠缡缢缣缤缥缦缧缨缩缪缫缬缭缮缯缰缱缲缳缴缵罂网罗罚罢罴羁羟羡翘翙翚耢耧耸耻聂聋职聍联聩聪肃肠肤肮肴肾肿胀胁胆胜胧胨胪胫胶脉脍脏脐脑脓脔脚脱脶脸腊腌腘腭腻腼腽腾膑膻臜舆舣舰舱舻艰艳艺节芈芗芜芦苁苇苈苋苌苍苎苏苧苹范茎茏茑茔茕茧荆荐荙荚荛荜荝荞荟荠荡荣荤荥荦荧荨荩荪荫荬荭荮药莅莱莲莳莴莶获莸莹莺莼萚萝萤营萦萧萨葱蒀蒇蒉蒋蒌蒏蓝蓟蓠蓣蓥蓦蔂蔷蔹蔺蔼蕰蕲蕴薮藓藴蘖虏虑虚虫虬虮虱虽虾虿蚀蚁蚂蚃蚕蚝蚬蛊蛎蛏蛮蛰蛱蛲蛳蛴蜕蜗蜡蝇蝈蝉蝎蝼蝾螀螨蟏衅衔补衬衮袄袅袆袜袭袯装裆裈裢裣裤裥褛褴襕见观觃规觅视觇览觉觊觋觌觍觎觏觐觑觞触觯訚詟誉誊讠计订讣认讥讦讧讨让讪讫讬训议讯记讱讲讳讴讵讶讷许讹论讻讼讽设访诀证诂诃评诅识诇诈诉诊诋诌词诎诏诐译诒诓诔试诖诗诘诙诚诛诜话诞诟诠诡询诣诤该详诧诨诩诪诫诬语诮误诰诱诲诳说诵诶请诸诹诺读诼诽课诿谀谁谂调谄谅谆谇谈谉谊谋谌谍谎谏谐谑谒谓谔谕谖谗谘谙谚谛谜谝谞谟谠谡谢谣谤谥谦谧谨谩谪谫谬谭谮谯谰谱谲谳谴谵谶豮贝贞负贠贡财责贤败账货质贩贪贫贬购贮贯贰贱贲贳贴贵贶贷贸费贺贻贼贽贾贿赀赁赂赃资赅赆赇赈赉赊赋赌赍赎赏赐赑赒赓赔赕赖赗赘赙赚赛赜赝赞赟赠赡赢赣赪赵赶趋趱趸跃跄跖跞践跶跷跸跹跻踌踪踬踯蹑蹒蹰蹿躏躜躯輼车轧轨轩轪轫转轭轮软轰轱轲轳轴轵轶轷轸轹轺轻轼载轾轿辀辁辂较辄辅辆辇辈辉辊辋辌辍辎辏辐辑辒输辔辕辖辗辘辙辚辞辟辩辫边辽达迁过迈运还这进远违连迟迩迳迹适选逊递逦逻遗遥邓邝邬邮邹邺邻郁郏郐郑郓郦郧郸酂酝酦酱酽酾酿醖采释里鉴銮錾钅钆钇针钉钊钋钌钍钎钏钐钑钒钓钔钕钖钗钘钙钚钛钜钝钞钟钠钡钢钣钤钥钦钧钨钩钪钫钬钭钮钯钰钱钲钳钴钵钶钷钸钹钺钻钼钽钾钿铀铁铂铃铄铅铆铇铈铉铊铋铌铍铎铏铐铑铒铓铔铕铖铗铘铙铚铛铜铝铞铟铠铡铢铣铤铥铦铧铨铩铪铫铬铭铮铯铰铱铲铳铴铵银铷铸铹铺铻铼铽链铿销锁锂锃锄锅锆锇锈锉锊锋锌锍锎锏锐锑锒锓锔锕锖锗锘错锚锛锜锝锞锟锠锡锢锣锤锥锦锧锨锩锪锫锬锭键锯锰锱锲锳锴锵锶锷锸锹锺锻锼锽锾锿镀镁镂镃镄镅镆镇镈镉镊镋镌镍镎镏镐镑镒镓镔镕镖镗镘镙镚镛镜镝镞镟镠镡镢镣镤镥镦镧镨镩镪镫镬镭镮镯镰镱镲镳镴镵镶长门闩闪闫闬闭问闯闰闱闲闳间闵闶闷闸闹闺闻闼闽闾闿阀阁阂阃阄阅阆阇阈阉阊阋阌阍阎阏阐阑阒阓阔阕阖阗阘阙阚阛队阳阴阵阶际陆陇陈陉陕陦陧陨险随隐隶隽难雇雏雠雳雾霁霉霡霭靓靔静靥鞑鞒鞯鞲韦韧韨韩韪韫韬韵页顶顷顸项顺须顼顽顾顿颀颁颂颃预颅领颇颈颉颊颋颌颍颎颏颐频颒颓颔颕颖颗题颙颚颛颜额颞颟颠颡颢颣颤颥颦颧风飏飐飑飒飓飔飕飖飗飘飙飚飞飨餍饣饤饥饦饧饨饩饪饫饬饭饮饯饰饱饲饳饴饵饶饷饸饹饺饻饼饽饾饿馀馁馂馃馄馅馆馇馈馉馊馋馌馍馎馏馐馑馒馓馔馕马驭驮驯驰驱驲驳驴驵驶驷驸驹驺驻驼驽驾驿骀骁骂骃骄骅骆骇骈骉骊骋验骍骎骏骐骑骒骓骔骕骖骗骘骙骚骛骜骝骞骟骠骡骢骣骤骥骦骧髅髋髌鬓鬶魇魉鱼鱽鱾鱿鲀鲁鲂鲃鲄鲅鲆鲇鲈鲉鲊鲋鲌鲍鲎鲏鲐鲑鲒鲓鲔鲕鲖鲗鲘鲙鲚鲛鲜鲝鲞鲟鲠鲡鲢鲣鲤鲥鲦鲧鲨鲩鲪鲫鲬鲭鲮鲯鲰鲱鲲鲳鲴鲵鲶鲷鲸鲹鲺鲻鲼鲽鲾鲿鳀鳁鳂鳃鳄鳅鳆鳇鳈鳉鳊鳋鳌鳍鳎鳏鳐鳑鳒鳓鳔鳕鳖鳗鳘鳙鳚鳛鳜鳝鳞鳟鳠鳡鳢鳣鳤鸟鸠鸡鸢鸣鸤鸥鸦鸧鸨鸩鸪鸫鸬鸭鸮鸯鸰鸱鸲鸳鸴鸵鸶鸷鸸鸹鸺鸻鸼鸽鸾鸿鹀鹁鹂鹃鹄鹅鹆鹇鹈鹉鹊鹋鹌鹍鹎鹏鹐鹑鹒鹓鹔鹕鹖鹗鹘鹙鹚鹛鹜鹝鹞鹟鹠鹡鹢鹣鹤鹥鹦鹧鹨鹩鹪鹫鹬鹭鹮鹯鹰鹱鹲鹳鹴鹾麦麸麹麺麽黄黉黡黩黪黾鼋鼌鼍鼹齐齑齿龀龁龂龃龄龅龆龇龈龉龊龋龌龙龚龛龟鿎鿏鿒鿔僞啓喫嫺嬀峯幺擡棱檐污泄潙潨爲牀痹癡皁着睾祕竈糉繮纔羣脣蔘蔿衆裏覈踊鉢鍼鮎麪齶","s2t_v":"傌㑶偑㑳倲㑯儸劏劃劚噚喎㘚㜄媰㜏孋㠏嵾幓㥮懤慺掆㩳撝擓擽㩜棡椲樢樫殰殨瀇濧灡澾濄瀰潚鸂燶煱獱璯䁻瞜碽磾稏穇筴籔䊷紬縳絅䋙䋚綐綵䋻䋹繿繸䍦䎱膞薵薳藭罃螮䙡襬訢鿁䜀讌貙䝼賰躎釾鏺䥱䥇鐯鐥钁䦛䦟靦騧䯀䱽鮣鰆鰌鰧䱷鳾鵁鴷鶄鶪鷉鸊龑萬與醜專業叢東絲丟兩嚴喪個豐臨為麗舉麼義烏樂喬習鄉書買亂爭於虧雲亙亞產畝親褻嚲億僅僕從侖倉儀們價眾優夥會傴傘偉傳俥俔傷倀倫傖偽佇體餘傭僉俠侶僥偵側僑儈儕儂儘俁儔儼倆儷倈儉債傾傯僂僨償儎儻儐儲儺兒兌兗黨蘭關興茲養獸囅內岡冊寫軍農馮衝決況凍淨悽準涼減湊凜幾鳳鳧憑凱兇擊鑿芻劃劉則剛創刪別剗剄剎劊㓨劌剴劑剮劍剝劇勸辦務勱動勵勁勞勢勳勩勻匭匱區醫華協單賣佔盧滷臥衛卻巹廠廳歷厲壓厭厙龎廁釐廂厴廈廚廄廝縣叄參靉靆雙發變敘疊臺葉號嘆嘰籲後嚇呂嗎噸聽啟吳吶嘸囈嘔嚦唄員咼嗆嗚詠嚨嚀噝吒諮鹹響啞噠嘵嗶噦譁噲嚌噥喲嘜嗊嘮啢嗩喚嘖嗇囀齧嘓囉嘽嘯噴嘍嚳囁噯噓嚶囑嚕囂團園囪圍圇國圖圓聖壙場壞塊堅壇壢壩塢墳墜壟壠壚壘墾堊墊埡墶壋塏堖塒壎堝塹墮壪牆壯聲殼壺壼處備復夠頭誇夾奪奩奐奮獎奧妝婦媽嫵嫗媯姍奼婁婭嬈嬌孌娛媧嫻嫿嬰嬋嬸媼嬃嬡嬪嬙嬤孫學孿寧寶實寵審憲宮寬賓寢對尋導壽將爾塵嘗堯尷屍盡層屓屜屆屬屢屨嶼歲豈嶇崗峴嵐島巖嶺嶽崬巋嶨嶧峽嶢嶠崢巒嶗崍嶮嶄嶸嶔嶁巔鞏巰幣帥師幃帳簾幟帶幀幫幬幘幗冪幹並廣莊慶廬廡庫應廟龐廢廎廩開異棄弒張彌弳彎彈強歸當錄彠彥彲徹徵徑徠憶懺憂愾懷態慫憮慪悵愴憐總懟懌戀恆懇惡慟懨愷惻惱惲悅愨懸慳悞憫驚懼慘懲憊愜慚憚慣慍憤憒願懾憖懣懶懍戇戔戲戧戰戩戱戶撲託執擴捫掃揚擾撫拋摶摳掄搶護報擔擬攏揀擁攔擰撥擇掛摯攣掗撾撻挾撓擋撟掙擠揮撏挩撈損撿換搗據擄摑擲撣摻摜攬搵撳攙擱摟揯攪攜攝攄擺搖擯攤攖撐攆擷擼攛㩵擻攢敵敓斂斆數齋斕鬥斬斷無舊時曠暘曇暱晝曨顯晉曬曉曄暈暉暫曖術樸機殺雜權槓條來楊榪傑極構樅樞棗櫪梘棖槍楓梟櫃檸檉梔柵標棧櫛櫳棟櫨櫟欄樹棲慄樣欒椏橈楨檔榿橋樺檜槳樁樳夢檮棶槤檢梲欞槨槼櫝槧槶欏樿橢槮樓欖榲櫬櫚櫸樧檟檻檳櫧橫檣櫻櫫櫥櫓櫞檁歡歟歐殲歿殤殘殞殮殫殯毆毀轂畢斃氈毿氌氣氫氬氳匯漢湯洶澐溝沒灃漚瀝淪滄渢溈滬濘淚澩瀧瀘濼瀉潑澤涇潔灑窪浹淺漿澆湞溮濁測澮濟瀏滻渾滸濃潯濜塗湧涗濤澇淶漣潿渦溳渙滌潤澗漲澀澱淵淥漬瀆漸澠漁瀋滲溫遊灣溼濚潰濺漵漊潷滾滯灩灄滿瀅濾濫灤濱灘澦瀠瀟瀲濰潛瀦瀂瀾瀨瀕灝滅燈靈災燦煬爐燉煒熗點煉熾爍爛烴燭煙煩燒燁燴燙燼熱煥燜燾熅燻愛爺牘犛牽犧犢狀獷獁猶狽獮獰獨狹獅獪猙獄猻獫獵獼玀豬貓蝟獻獺璣璵瑒瑪瑋環現瑲璽琺瓏璫琿璡璉瑣瓊瑤璦璸瓔瓚甕甌電畫暢疇癤療瘧癘瘍癧瘲瘡瘋皰痾癰痙癢瘂癆瘓癇癉瘮瘞瘻癟癱癮癭癩癬癲皚皺皸盞鹽監蓋盜盤瞘眥矓睜睞瞼瞶瞞矚矯磯礬礦碭碼磚硨硯碸礪礱礫礎硜碩硤磽磑礄確磠礆礙磧磣鹼禮禡禕禰禎禱禍稟祿禪離禿稈種積稱穢穠穭稅穌穩穡穭窮竊竅窵窯竄窩窺竇窶豎競篤筍筆筧箋籠籩築篳篩簹箏籌篔籤篠簡籙簀篋籜籮簞簫簣簍籃籛籬籪籟糴類秈糶糲粵糞糧糝餱餈緊縶縕緪糹糾紆紅紂纖紇約級紈纊紀紉緯紜紘純紕紗綱納紝縱綸紛紙紋紡紵紖紐紓線紺紲紱練組紳細織終縐絆紼絀紹繹經紿綁絨結絝繞絰絎繪給絢絳絡絕絞統綆綃絹繡綌綏絛繼綈績緒綾緓續綺緋綽鞝緄繩維綿綬繃綢綯綹綣綜綻綰綠綴緇緙緗緘緬纜緹緲緝縕繢緦綞緞緶線緱縋緩締縷編緡緣縉縛縟縝縫縗縞纏縭縊縑繽縹縵縲纓縮繆繅纈繚繕繒韁繾繰繯繳纘罌網羅罰罷羆羈羥羨翹翽翬耮耬聳恥聶聾職聹聯聵聰肅腸膚骯餚腎腫脹脅膽勝朧腖臚脛膠脈膾髒臍腦膿臠腳脫腡臉臘醃膕顎膩靦膃騰臏羶臢輿艤艦艙艫艱豔藝節羋薌蕪蘆蓯葦藶莧萇蒼苧蘇薴蘋範莖蘢蔦塋煢繭荊薦薘莢蕘蓽萴蕎薈薺蕩榮葷滎犖熒蕁藎蓀蔭蕒葒葤藥蒞萊蓮蒔萵薟獲蕕瑩鶯蓴蘀蘿螢營縈蕭薩蔥蒕蕆蕢蔣蔞醟藍薊蘺蕷鎣驀虆薔蘞藺藹薀蘄蘊藪蘚蘊櫱虜慮虛蟲虯蟣蝨雖蝦蠆蝕蟻螞蠁蠶蠔蜆蠱蠣蟶蠻蟄蛺蟯螄蠐蛻蝸蠟蠅蟈蟬蠍螻蠑螿蟎蠨釁銜補襯袞襖嫋褘襪襲襏裝襠褌褳襝褲襉褸襤襴見觀覎規覓視覘覽覺覬覡覿覥覦覯覲覷觴觸觶誾讋譽謄訁計訂訃認譏訐訌討讓訕訖託訓議訊記訒講諱謳詎訝訥許訛論訩訟諷設訪訣證詁訶評詛識詗詐訴診詆謅詞詘詔詖譯詒誆誄試詿詩詰詼誠誅詵話誕詬詮詭詢詣諍該詳詫諢詡譸誡誣語誚誤誥誘誨誑說誦誒請諸諏諾讀諑誹課諉諛誰諗調諂諒諄誶談讅誼謀諶諜謊諫諧謔謁謂諤諭諼讒諮諳諺諦謎諞諝謨讜謖謝謠謗諡謙謐謹謾謫譾謬譚譖譙讕譜譎讞譴譫讖豶貝貞負貟貢財責賢敗賬貨質販貪貧貶購貯貫貳賤賁貰貼貴貺貸貿費賀貽賊贄賈賄貲賃賂贓資賅贐賕賑賚賒賦賭齎贖賞賜贔賙賡賠賧賴賵贅賻賺賽賾贗贊贇贈贍贏贛赬趙趕趨趲躉躍蹌蹠躒踐躂蹺蹕躚躋躊蹤躓躑躡蹣躕躥躪躦軀轀車軋軌軒軑軔轉軛輪軟轟軲軻轤軸軹軼軤軫轢軺輕軾載輊轎輈輇輅較輒輔輛輦輩輝輥輞輬輟輜輳輻輯轀輸轡轅轄輾轆轍轔辭闢辯辮邊遼達遷過邁運還這進遠違連遲邇逕跡適選遜遞邐邏遺遙鄧鄺鄔郵鄒鄴鄰鬱郟鄶鄭鄆酈鄖鄲酇醞醱醬釅釃釀醞採釋裡鑑鑾鏨釒釓釔針釘釗釙釕釷釺釧釤鈒釩釣鍆釹鍚釵鈃鈣鈈鈦鉅鈍鈔鍾鈉鋇鋼鈑鈐鑰欽鈞鎢鉤鈧鈁鈥鈄鈕鈀鈺錢鉦鉗鈷缽鈳鉕鈽鈸鉞鑽鉬鉭鉀鈿鈾鐵鉑鈴鑠鉛鉚鉋鈰鉉鉈鉍鈮鈹鐸鉶銬銠鉺鋩錏銪鋮鋏鋣鐃銍鐺銅鋁銱銦鎧鍘銖銑鋌銩銛鏵銓鎩鉿銚鉻銘錚銫鉸銥鏟銃鐋銨銀銣鑄鐒鋪鋙錸鋱鏈鏗銷鎖鋰鋥鋤鍋鋯鋨鏽銼鋝鋒鋅鋶鐦鐧銳銻鋃鋟鋦錒錆鍺鍩錯錨錛錡鍀錁錕錩錫錮鑼錘錐錦鑕鍁錈鍃錇錟錠鍵鋸錳錙鍥鍈鍇鏘鍶鍔鍤鍬鍾鍛鎪鍠鍰鎄鍍鎂鏤鎡鐨鎇鏌鎮鎛鎘鑷钂鐫鎳鎿鎦鎬鎊鎰鎵鑌鎔鏢鏜鏝鏍鏰鏞鏡鏑鏃鏇鏐鐔钁鐐鏷鑥鐓鑭鐠鑹鏹鐙鑊鐳鐶鐲鐮鐿鑔鑣鑞鑱鑲長門閂閃閆閈閉問闖閏闈閒閎間閔閌悶閘鬧閨聞闥閩閭闓閥閣閡閫鬮閱閬闍閾閹閶鬩閿閽閻閼闡闌闃闠闊闋闔闐闒闕闞闤隊陽陰陣階際陸隴陳陘陝隯隉隕險隨隱隸雋難僱雛讎靂霧霽黴霢靄靚靝靜靨韃鞽韉韝韋韌韍韓韙韞韜韻頁頂頃頇項順須頊頑顧頓頎頒頌頏預顱領頗頸頡頰頲頜潁熲頦頤頻頮頹頷頴穎顆題顒顎顓顏額顳顢顛顙顥纇顫顬顰顴風颺颭颮颯颶颸颼颻飀飄飆飈飛饗饜飠飣飢飥餳飩餼飪飫飭飯飲餞飾飽飼飿飴餌饒餉餄餎餃餏餅餑餖餓餘餒餕餜餛餡館餷饋餶餿饞饁饃餺餾饈饉饅饊饌饢馬馭馱馴馳驅馹駁驢駔駛駟駙駒騶駐駝駑駕驛駘驍罵駰驕驊駱駭駢驫驪騁驗騂駸駿騏騎騍騅騌驌驂騙騭騤騷騖驁騮騫騸驃騾驄驏驟驥驦驤髏髖髕鬢鬹魘魎魚魛魢魷魨魯魴䰾魺鮁鮃鯰鱸鮋鮓鮒鮊鮑鱟鮍鮐鮭鮚鮳鮪鮞鮦鰂鮜鱠鱭鮫鮮鮺鯗鱘鯁鱺鰱鰹鯉鰣鰷鯀鯊鯇鮶鯽鯒鯖鯪鯕鯫鯡鯤鯧鯝鯢鯰鯛鯨鰺鯴鯔鱝鰈鰏鱨鯷鰮鰃鰓鱷鰍鰒鰉鰁鱂鯿鰠鰲鰭鰨鰥鰩鰟鰜鰳鰾鱈鱉鰻鰵鱅䲁鰼鱖鱔鱗鱒鱯鱤鱧鱣䲘鳥鳩雞鳶鳴鳲鷗鴉鶬鴇鴆鴣鶇鸕鴨鴞鴦鴒鴟鴝鴛鷽鴕鷥鷙鴯鴰鵂鴴鵃鴿鸞鴻鵐鵓鸝鵑鵠鵝鵒鷳鵜鵡鵲鶓鵪鵾鵯鵬鵮鶉鶊鵷鷫鶘鶡鶚鶻鶖鷀鶥鶩鷊鷂鶲鶹鶺鷁鶼鶴鷖鸚鷓鷚鷯鷦鷲鷸鷺䴉鸇鷹鸌鸏鸛鸘鹺麥麩麴麵麼黃黌黶黷黲黽黿鼂鼉鼴齊齏齒齔齕齗齟齡齙齠齜齦齬齪齲齷龍龔龕龜䃮䥑鿓鎶偽啟吃嫻媯峰么抬稜簷汙洩溈潀為床痺痴皂著睪秘灶粽韁才群唇參蒍眾裡核踴缽針鯰麵顎","t2s_k":"㑯㑳㑶㓨㘚㜄㜏㠏㥮㩜㩳㩵䁻䃮䊷䋙䋚䋹䋻䍦䎱䙡䜀䝼䥇䥑䥱䦛䦟䯀䰾䱷䱽䲁䲘䴉丟並乾亂亙亞佇佈佔併來侖侶侷俁係俔俠俥俬倀倆倈倉個們倖倫倲偉偑側偵偽傌傑傖傘備傢傭傯傳傴債傷傾僂僅僉僑僕僞僥僨僱價儀儁儂億儈儉儎儐儔儕儘償優儲儷儸儺儻儼兇兌兒兗內兩冊冑冪凈凍凜凱別刪剄則剋剎剗剛剝剮剴創剷劃劇劉劊劌劍劏劑劚勁動務勛勝勞勢勩勱勳勵勸勻匭匯匱區協卹卻卽厙厠厤厭厲厴參叄叢吒吳吶呂咼員唄唸問啓啞啟啢喎喚喪喫喬單喲嗆嗇嗊嗎嗚嗩嗶嘆嘍嘓嘔嘖嘗嘜嘩嘮嘯嘰嘵嘸嘽噁噓噚噝噠噥噦噯噲噴噸噹嚀嚇嚌嚐嚕嚙嚥嚦嚨嚮嚲嚳嚴嚶囀囁囂囅囈囉囌囑囪圇國圍園圓圖團垻埡埰執堅堊堖堝堯報場塊塋塏塒塗塚塢塤塵塹墊墜墮墰墳墶墻墾壇壋壎壓壘壙壚壜壞壟壠壢壩壪壯壺壼壽夠夢夥夾奐奧奩奪奬奮奼妝姍姦娛婁婦婭媧媯媰媼媽嫋嫗嫵嫺嫻嫿嬀嬃嬈嬋嬌嬙嬡嬤嬪嬰嬸孃孋孌孫學孿宮寀寢實寧審寫寬寵寶將專尋對導尷屆屍屓屜屢層屨屬岡峯峴島峽崍崑崗崙崢崬嵐嵗嵾嶁嶄嶇嶔嶗嶠嶢嶧嶨嶮嶸嶺嶼嶽巋巒巔巖巰巹帥師帳帶幀幃幓幗幘幟幣幫幬幹幾庫廁廂廄廈廎廕廚廝廟廠廡廢廣廩廬廳弒弔弳張強彆彈彌彎彔彙彠彥彫彲彿後徑從徠復徵徹恆恥悅悞悵悶悽惡惱惲惻愛愜愨愴愷愾慄態慍慘慚慟慣慤慪慫慮慳慶慺慼慾憂憊憐憑憒憖憚憤憫憮憲憶懇應懌懍懞懟懣懤懨懲懶懷懸懺懼懾戀戇戔戧戩戰戱戲戶拋挩挱挾捨捫捱捲掃掄掆掗掙掛採揀揚換揮揯損搖搗搵搶摑摜摟摯摳摶摺摻撈撏撐撓撝撟撣撥撫撲撳撻撾撿擁擄擇擊擋擓擔據擠擣擬擯擰擱擲擴擷擺擻擼擽擾攄攆攏攔攖攙攛攜攝攢攣攤攪攬敎敓敗敘敵數斂斃斆斕斬斷於旂旣昇時晉晝暈暉暘暢暫曄曆曇曉曏曖曠曨曬書會朧朮東枴柵柺査桿梔梘條梟梲棄棊棖棗棟棡棧棲棶椏椲楊楓楨業極榘榦榪榮榲榿構槍槓槤槧槨槮槳槶槼樁樂樅樑樓標樞樢樣樧樫樳樸樹樺樿橈橋機橢橫檁檉檔檜檟檢檣檮檯檳檸檻櫃櫓櫚櫛櫝櫞櫟櫥櫧櫨櫪櫫櫬櫱櫳櫸櫻欄欅權欏欒欖欞欽歎歐歟歡歲歷歸歿殘殞殤殨殫殭殮殯殰殲殺殻殼毀毆毿氂氈氌氣氫氬氳氾汎汙決沒沖況泝洩洶浹涇涗涼淒淚淥淨淩淪淵淶淺渙減渢渦測渾湊湞湧湯溈準溝溫溮溳溼滄滅滌滎滙滬滯滲滷滸滻滾滿漁漊漚漢漣漬漲漵漸漿潁潑潔潙潚潛潤潯潰潷潿澀澆澇澐澗澠澤澦澩澮澱澾濁濃濄濕濘濚濛濜濟濤濧濫濰濱濺濼濾瀂瀅瀆瀇瀉瀋瀏瀕瀘瀝瀟瀠瀦瀧瀨瀰瀲瀾灃灄灑灕灘灝灡灣灤灧灩災為烏烴無煉煒煙煢煥煩煬煱熅熒熗熱熲熾燁燈燉燒燙燜營燦燬燭燴燶燻燼燾爍爐爛爭爲爺爾牀牆牘牽犖犛犢犧狀狹狽猙猶猻獁獃獄獅獎獨獪獫獮獰獱獲獵獷獸獺獻獼玀現琱琺琿瑋瑒瑣瑤瑩瑪瑲璉璡璣璦璫璯環璵璸璽璿瓊瓏瓔瓚甌甕產産甦甯畝畢畫異畵當疇疊痙痠痾瘂瘋瘍瘓瘞瘡瘧瘮瘲瘺瘻療癆癇癉癒癘癟癡癢癤癥癧癩癬癭癮癰癱癲發皁皚皰皸皺盃盜盞盡監盤盧盪眞眥眾睏睜睞瞘瞜瞞瞶瞼矇矓矚矯硃硜硤硨硯碕碩碭碸確碼碽磑磚磠磣磧磯磽磾礄礆礎礙礦礪礫礬礱祕祿禍禎禕禡禦禪禮禰禱禿秈稅稈稏稜稟種稱穀穇穌積穎穠穡穢穩穫穭窩窪窮窯窵窶窺竄竅竇竈竊竪競筆筍筧筴箇箋箏節範築篋篔篠篤篩篳簀簍簑簞簡簣簫簹簽簾籃籌籔籙籛籜籟籠籤籩籪籬籮籲粵糉糝糞糧糰糲糴糶糹糾紀紂約紅紆紇紈紉紋納紐紓純紕紖紗紘紙級紛紜紝紡紬紮細紱紲紳紵紹紺紼紿絀終絃組絅絆絎結絕絛絝絞絡絢給絨絰統絲絳絶絹綁綃綆綈綉綌綏綐綑經綜綞綠綢綣綫綬維綯綰綱網綳綴綵綸綹綺綻綽綾綿緄緇緊緋緑緒緓緔緗緘緙線緝緞締緡緣緦編緩緬緯緱緲練緶緹緻緼縈縉縊縋縐縑縕縗縛縝縞縟縣縧縫縭縮縱縲縳縴縵縶縷縹總績繃繅繆繒織繕繚繞繡繢繩繪繫繭繮繯繰繳繸繹繼繽繾繿纇纈纊續纍纏纓纔纖纘纜缽罃罈罌罎罰罵罷羅羆羈羋羣羥羨義羶習翫翬翹翽耬耮聖聞聯聰聲聳聵聶職聹聽聾肅脅脈脛脣脩脫脹腎腖腡腦腫腳腸膃膕膚膞膠膩膽膾膿臉臍臏臘臚臟臠臢臥臨臺與興舉舊舘艙艤艦艫艱艷芻苧茲荊莊莖莢莧華菴菸萇萊萬萴萵葉葒葤葦葯葷蒐蒓蒔蒕蒞蒼蓀蓆蓋蓮蓯蓴蓽蔔蔘蔞蔣蔥蔦蔭蕁蕆蕎蕒蕓蕕蕘蕢蕩蕪蕭蕷薀薈薊薌薑薔薘薟薦薩薳薴薵薹薺藍藎藝藥藪藭藴藶藹藺蘀蘄蘆蘇蘊蘋蘚蘞蘢蘭蘺蘿虆處虛虜號虧虯蛺蛻蜆蝕蝟蝦蝨蝸螄螞螢螮螻螿蟄蟈蟎蟣蟬蟯蟲蟶蟻蠁蠅蠆蠍蠐蠑蠔蠟蠣蠨蠱蠶蠻衆衊術衕衚衛衝袞裊裏補裝裡製複褌褘褲褳褸褻襇襉襏襖襝襠襤襪襬襯襲襴覈見覎規覓視覘覡覥覦親覬覯覲覷覺覽覿觀觴觶觸訁訂訃計訊訌討訐訒訓訕訖託記訛訝訟訢訣訥訩訪設許訴訶診註証詁詆詎詐詒詔評詖詗詘詛詞詠詡詢詣試詩詫詬詭詮詰話該詳詵詼詿誄誅誆誇誌認誑誒誕誘誚語誠誡誣誤誥誦誨說説誰課誶誹誼誾調諂諄談諉請諍諏諑諒論諗諛諜諝諞諡諢諤諦諧諫諭諮諱諳諶諷諸諺諼諾謀謁謂謄謅謊謎謐謔謖謗謙謚講謝謠謡謨謫謬謭謳謹謾譁證譎譏譖識譙譚譜譟譫譭譯議譴護譸譽譾讀讅變讋讌讎讒讓讕讖讚讜讞豈豎豐豔豬豶貓貙貝貞貟負財貢貧貨販貪貫責貯貰貲貳貴貶買貸貺費貼貽貿賀賁賂賃賄賅資賈賊賑賒賓賕賙賚賜賞賠賡賢賣賤賦賧質賫賬賭賰賴賵賺賻購賽賾贄贅贇贈贊贋贍贏贐贓贔贖贗贛贜赬趕趙趨趲跡踐踰踴蹌蹕蹟蹠蹣蹤蹺躂躉躊躋躍躎躑躒躓躕躚躡躥躦躪軀車軋軌軍軑軒軔軛軟軤軫軲軸軹軺軻軼軾較輅輇輈載輊輒輓輔輕輛輜輝輞輟輥輦輩輪輬輯輳輸輻輼輾輿轀轂轄轅轆轉轍轎轔轟轡轢轤辦辭辮辯農迴逕這連週進遊運過達違遙遜遞遠遡適遲遷選遺遼邁還邇邊邏邐郟郵鄆鄉鄒鄔鄖鄧鄭鄰鄲鄴鄶鄺酇酈醃醖醜醞醟醣醫醬醱釀釁釃釅釋釐釒釓釔釕釗釘釙針釣釤釦釧釩釵釷釹釺釾鈀鈁鈃鈄鈅鈈鈉鈍鈎鈐鈑鈒鈔鈕鈞鈡鈣鈥鈦鈧鈮鈰鈳鈴鈷鈸鈹鈺鈽鈾鈿鉀鉅鉆鉈鉉鉋鉍鉑鉕鉗鉚鉛鉞鉢鉤鉦鉬鉭鉳鉶鉸鉺鉻鉿銀銃銅銍銑銓銖銘銚銛銜銠銣銥銦銨銩銪銫銬銱銳銷銹銻銼鋁鋃鋅鋇鋌鋏鋒鋙鋝鋟鋣鋤鋥鋦鋨鋩鋪鋭鋮鋯鋰鋱鋶鋸鋼錁錄錆錇錈錏錐錒錕錘錙錚錛錟錠錡錢錦錨錩錫錮錯録錳錶錸錼鍀鍁鍃鍅鍆鍇鍈鍊鍋鍍鍔鍘鍚鍛鍠鍤鍥鍩鍬鍰鍵鍶鍺鍼鍾鎂鎄鎇鎊鎌鎔鎖鎘鎚鎛鎡鎢鎣鎦鎧鎩鎪鎬鎭鎮鎰鎲鎳鎵鎶鎸鎿鏃鏇鏈鏌鏍鏐鏑鏗鏘鏜鏝鏞鏟鏡鏢鏤鏨鏰鏵鏷鏹鏺鏽鐃鐋鐐鐒鐓鐔鐘鐙鐝鐠鐥鐦鐧鐨鐫鐮鐯鐲鐳鐵鐶鐸鐺鐿鑄鑊鑌鑑鑒鑔鑕鑞鑠鑣鑥鑭鑰鑱鑲鑷鑹鑼鑽鑾鑿钁钂長門閂閃閆閈閉開閌閎閏閑閒間閔閘閡閣閤閥閨閩閫閬閭閱閲閶閹閻閼閽閾閿闃闆闇闈闊闋闌闍闐闒闓闔闕闖關闞闠闡闢闤闥陘陝陞陣陰陳陸陽隉隊階隕際隨險隯隱隴隸隻雋雖雙雛雜雞離難雲電霑霢霧霽靂靄靆靈靉靚靜靝靦靨鞏鞝鞦鞽韁韃韆韉韋韌韍韓韙韜韝韞韻響頁頂頃項順頇須頊頌頎頏預頑頒頓頗領頜頡頤頦頭頮頰頲頴頷頸頹頻頽顆題額顎顏顒顓顔願顙顛類顢顥顧顫顬顯顰顱顳顴風颭颮颯颱颳颶颸颺颻颼飀飄飆飈飛飠飢飣飥飩飪飫飭飯飱飲飴飼飽飾飿餃餄餅餈餉養餌餎餏餑餒餓餕餖餘餚餛餜餞餡館餬餱餳餵餶餷餺餼餾餿饁饃饅饈饉饊饋饌饑饒饗饜饞饢馬馭馮馱馳馴馹駁駐駑駒駔駕駘駙駛駝駟駡駢駭駰駱駸駿騁騂騅騌騍騎騏騖騙騤騧騫騭騮騰騶騷騸騾驀驁驂驃驄驅驊驌驍驏驕驗驚驛驟驢驤驥驦驪驫骯髏髒體髕髖髮鬆鬍鬚鬢鬥鬧鬨鬩鬮鬱鬹魎魘魚魛魢魨魯魴魷魺鮁鮃鮊鮋鮍鮎鮐鮑鮒鮓鮚鮜鮝鮞鮣鮦鮪鮫鮭鮮鮳鮶鮺鯀鯁鯇鯉鯊鯒鯔鯕鯖鯗鯛鯝鯡鯢鯤鯧鯨鯪鯫鯰鯴鯷鯽鯿鰁鰂鰃鰆鰈鰉鰌鰍鰏鰐鰒鰓鰛鰜鰟鰠鰣鰥鰧鰨鰩鰭鰮鰱鰲鰳鰵鰷鰹鰺鰻鰼鰾鱂鱅鱈鱉鱒鱔鱖鱗鱘鱝鱟鱠鱣鱤鱧鱨鱭鱯鱷鱸鱺鳥鳧鳩鳬鳲鳳鳴鳶鳾鴆鴇鴉鴒鴕鴛鴝鴞鴟鴣鴦鴨鴯鴰鴴鴷鴻鴿鵁鵂鵃鵐鵑鵒鵓鵜鵝鵠鵡鵪鵬鵮鵯鵰鵲鵷鵾鶄鶇鶉鶊鶓鶖鶘鶚鶡鶥鶩鶪鶬鶯鶲鶴鶹鶺鶻鶼鶿鷀鷁鷂鷄鷉鷊鷓鷖鷗鷙鷚鷥鷦鷫鷯鷲鷳鷴鷸鷹鷺鷽鸂鸇鸊鸌鸏鸕鸘鸚鸛鸝鸞鹵鹹鹺鹼鹽麗麥麩麪麫麯麴麵麼麽黃黌點黨黲黴黶黷黽黿鼂鼉鼕鼴齊齋齎齏齒齔齕齗齙齜齟齠齡齣齦齧齪齬齲齶齷龍龎龐龑龔龕龜鿁鿓么抬簷潀痺著睪","t2s_v":"㑔㑇㐹刾㘎㚯㛣㟆㤘㨫㧐擜䀥鿎䌶䌺䌻䌿䌾䍠䎬䙌䜧䞍䦂鿏䥾䦶䦷䯅鲃䲣䲝鳚鳤鹮丢并干乱亘亚伫布占并来仑侣局俣系伣侠伡私伥俩俫仓个们幸伦㑈伟㐽侧侦伪㐷杰伧伞备家佣偬传伛债伤倾偻仅佥侨仆伪侥偾雇价仪俊侬亿侩俭傤傧俦侪尽偿优储俪㑩傩傥俨凶兑儿兖内两册胄幂净冻凛凯别删刭则克刹刬刚剥剐剀创铲划剧刘刽刿剑㓥剂㔉劲动务勋胜劳势勚劢勋励劝匀匦汇匮区协恤却即厍厕历厌厉厣参叁丛咤吴呐吕呙员呗念问启哑启唡㖞唤丧吃乔单哟呛啬唝吗呜唢哔叹喽啯呕啧尝唛哗唠啸叽哓呒啴恶嘘㖊咝哒哝哕嗳哙喷吨当咛吓哜尝噜啮咽呖咙向亸喾严嘤啭嗫嚣冁呓啰苏嘱囱囵国围园圆图团坝垭采执坚垩垴埚尧报场块茔垲埘涂冢坞埙尘堑垫坠堕坛坟垯墙垦坛垱埙压垒圹垆坛坏垄垅坜坝塆壮壶壸寿够梦伙夹奂奥奁夺奖奋姹妆姗奸娱娄妇娅娲妫㛀媪妈袅妪妩娴娴婳妫媭娆婵娇嫱嫒嬷嫔婴婶娘㛤娈孙学孪宫采寝实宁审写宽宠宝将专寻对导尴届尸屃屉屡层屦属冈峰岘岛峡崃昆岗仑峥岽岚岁㟥嵝崭岖嵚崂峤峣峄峃崄嵘岭屿岳岿峦巅岩巯卺帅师帐带帧帏㡎帼帻帜币帮帱干几库厕厢厩厦庼荫厨厮庙厂庑废广廪庐厅弑吊弪张强别弹弥弯录汇彟彦雕彨佛后径从徕复征彻恒耻悦悮怅闷凄恶恼恽恻爱惬悫怆恺忾栗态愠惨惭恸惯悫怄怂虑悭庆㥪戚欲忧惫怜凭愦慭惮愤悯怃宪忆恳应怿懔蒙怼懑㤽恹惩懒怀悬忏惧慑恋戆戋戗戬战戯戏户抛捝挲挟舍扪挨卷扫抡㧏挜挣挂采拣扬换挥搄损摇捣揾抢掴掼搂挚抠抟折掺捞挦撑挠㧑挢掸拨抚扑揿挞挝捡拥掳择击挡㧟担据挤捣拟摈拧搁掷扩撷摆擞撸㧰扰摅撵拢拦撄搀撺携摄攒挛摊搅揽教敚败叙敌数敛毙敩斓斩断于旗既升时晋昼晕晖旸畅暂晔历昙晓向暧旷昽晒书会胧术东拐栅拐查杆栀枧条枭棁弃棋枨枣栋㭎栈栖梾桠㭏杨枫桢业极矩干杩荣榅桤构枪杠梿椠椁椮桨椢椝桩乐枞梁楼标枢㭤样榝㭴桪朴树桦椫桡桥机椭横檩柽档桧槚检樯梼台槟柠槛柜橹榈栉椟橼栎橱槠栌枥橥榇蘖栊榉樱栏榉权椤栾榄棂钦叹欧欤欢岁历归殁残殒殇㱮殚僵殓殡㱩歼杀壳壳毁殴毵牦毡氇气氢氩氲泛泛污决没冲况溯泄汹浃泾涚凉凄泪渌净凌沦渊涞浅涣减沨涡测浑凑浈涌汤沩准沟温浉涢湿沧灭涤荥汇沪滞渗卤浒浐滚满渔溇沤汉涟渍涨溆渐浆颍泼洁沩㴋潜润浔溃滗涠涩浇涝沄涧渑泽滪泶浍淀㳠浊浓㳡湿泞溁蒙浕济涛㳔滥潍滨溅泺滤澛滢渎㲿泻沈浏濒泸沥潇潆潴泷濑弥潋澜沣滠洒漓滩灏㳕湾滦滟滟灾为乌烃无炼炜烟茕焕烦炀㶽煴荧炝热颎炽烨灯炖烧烫焖营灿毁烛烩㶶熏烬焘烁炉烂争为爷尔床墙牍牵荦牦犊牺状狭狈狰犹狲犸呆狱狮奖独狯猃狝狞㺍获猎犷兽獭献猕猡现雕珐珲玮玚琐瑶莹玛玱琏琎玑瑷珰㻅环玙瑸玺璇琼珑璎瓒瓯瓮产产苏宁亩毕画异画当畴叠痉酸疴痖疯疡痪瘗疮疟瘆疭瘘瘘疗痨痫瘅愈疠瘪痴痒疖症疬癞癣瘿瘾痈瘫癫发皂皑疱皲皱杯盗盏尽监盘卢荡真眦众困睁睐眍䁖瞒瞆睑蒙眬瞩矫朱硁硖砗砚埼硕砀砜确码䂵硙砖硵碜碛矶硗䃅硚硷础碍矿砺砾矾砻秘禄祸祯祎祃御禅礼祢祷秃籼税秆䅉棱禀种称谷䅟稣积颖秾穑秽稳获穞窝洼穷窑窎窭窥窜窍窦灶窃竖竞笔笋笕䇲个笺筝节范筑箧筼筿笃筛筚箦篓蓑箪简篑箫筜签帘篮筹䉤箓篯箨籁笼签笾簖篱箩吁粤粽糁粪粮团粝籴粜纟纠纪纣约红纡纥纨纫纹纳纽纾纯纰纼纱纮纸级纷纭纴纺䌷扎细绂绁绅纻绍绀绋绐绌终弦组䌹绊绗结绝绦绔绞络绚给绒绖统丝绛绝绢绑绡绠绨绣绤绥䌼捆经综缍绿绸绻线绶维绹绾纲网绷缀彩纶绺绮绽绰绫绵绲缁紧绯绿绪绬绱缃缄缂线缉缎缔缗缘缌编缓缅纬缑缈练缏缇致缊萦缙缢缒绉缣缊缞缚缜缟缛县绦缝缡缩纵缧䌸纤缦絷缕缥总绩绷缫缪缯织缮缭绕绣缋绳绘系茧缰缳缲缴䍁绎继缤缱䍀颣缬纩续累缠缨才纤缵缆钵䓨坛罂坛罚骂罢罗罴羁芈群羟羡义膻习玩翚翘翙耧耢圣闻联聪声耸聩聂职聍听聋肃胁脉胫唇修脱胀肾胨脶脑肿脚肠腽腘肤䏝胶腻胆脍脓脸脐膑腊胪脏脔臜卧临台与兴举旧馆舱舣舰舻艰艳刍苎兹荆庄茎荚苋华庵烟苌莱万荝莴叶荭荮苇药荤搜莼莳蒀莅苍荪席盖莲苁莼荜卜参蒌蒋葱茑荫荨蒇荞荬芸莸荛蒉荡芜萧蓣蕰荟蓟芗姜蔷荙莶荐萨䓕苧䓓苔荠蓝荩艺药薮䓖蕴苈蔼蔺萚蕲芦苏蕴苹藓蔹茏兰蓠萝蔂处虚虏号亏虬蛱蜕蚬蚀猬虾虱蜗蛳蚂萤䗖蝼螀蛰蝈螨虮蝉蛲虫蛏蚁蚃蝇虿蝎蛴蝾蚝蜡蛎蟏蛊蚕蛮众蔑术同胡卫冲衮袅里补装里制复裈袆裤裢褛亵裥裥袯袄裣裆褴袜摆衬袭襕核见觃规觅视觇觋觍觎亲觊觏觐觑觉览觌观觞觯触讠订讣计讯讧讨讦讱训讪讫托记讹讶讼䜣诀讷讻访设许诉诃诊注证诂诋讵诈诒诏评诐诇诎诅词咏诩询诣试诗诧诟诡诠诘话该详诜诙诖诔诛诓夸志认诳诶诞诱诮语诚诫诬误诰诵诲说说谁课谇诽谊訚调谄谆谈诿请诤诹诼谅论谂谀谍谞谝谥诨谔谛谐谏谕咨讳谙谌讽诸谚谖诺谋谒谓誊诌谎谜谧谑谡谤谦谥讲谢谣谣谟谪谬谫讴谨谩哗证谲讥谮识谯谭谱噪谵毁译议谴护诪誉谫读谉变詟䜩雠谗让谰谶赞谠谳岂竖丰艳猪豮猫䝙贝贞贠负财贡贫货贩贪贯责贮贳赀贰贵贬买贷贶费贴贻贸贺贲赂赁贿赅资贾贼赈赊宾赇赒赉赐赏赔赓贤卖贱赋赕质赍账赌䞐赖赗赚赙购赛赜贽赘赟赠赞赝赡赢赆赃赑赎赝赣赃赪赶赵趋趱迹践逾踊跄跸迹跖蹒踪跷跶趸踌跻跃䟢踯跞踬蹰跹蹑蹿躜躏躯车轧轨军轪轩轫轭软轷轸轱轴轵轺轲轶轼较辂辁辀载轾辄挽辅轻辆辎辉辋辍辊辇辈轮辌辑辏输辐辒辗舆辒毂辖辕辘转辙轿辚轰辔轹轳办辞辫辩农回迳这连周进游运过达违遥逊递远溯适迟迁选遗辽迈还迩边逻逦郏邮郓乡邹邬郧邓郑邻郸邺郐邝酂郦腌酝丑酝蒏糖医酱酦酿衅酾酽释厘钅钆钇钌钊钉钋针钓钐扣钏钒钗钍钕钎䥺钯钫钘钭钥钚钠钝钩钤钣钑钞钮钧钟钙钬钛钪铌铈钶铃钴钹铍钰钸铀钿钾巨钻铊铉铇铋铂钷钳铆铅钺钵钩钲钼钽锫铏铰铒铬铪银铳铜铚铣铨铢铭铫铦衔铑铷铱铟铵铥铕铯铐铞锐销锈锑锉铝锒锌钡铤铗锋铻锊锓铘锄锃锔锇铓铺锐铖锆锂铽锍锯钢锞录锖锫锩铔锥锕锟锤锱铮锛锬锭锜钱锦锚锠锡锢错录锰表铼镎锝锨锪钫钔锴锳炼锅镀锷铡钖锻锽锸锲锘锹锾键锶锗针钟镁锿镅镑镰镕锁镉锤镈镃钨蓥镏铠铩锼镐镇镇镒镋镍镓鿔镌镎镞旋链镆镙镠镝铿锵镗镘镛铲镜镖镂錾镚铧镤镪䥽锈铙铴镣铹镦镡钟镫镢镨䦅锎锏镄镌镰䦃镯镭铁镮铎铛镱铸镬镔鉴鉴镲锧镴铄镳镥镧钥镵镶镊镩锣钻銮凿镢镋长门闩闪闫闬闭开闶闳闰闲闲间闵闸阂阁合阀闺闽阃阆闾阅阅阊阉阎阏阍阈阌阒板暗闱阔阕阑阇阗阘闿阖阙闯关阚阓阐辟阛闼陉陕升阵阴陈陆阳陧队阶陨际随险陦隐陇隶只隽虽双雏杂鸡离难云电沾霡雾霁雳霭叇灵叆靓静靔腼靥巩绱秋鞒缰鞑千鞯韦韧韨韩韪韬鞲韫韵响页顶顷项顺顸须顼颂颀颃预顽颁顿颇领颌颉颐颏头颒颊颋颕颔颈颓频颓颗题额腭颜颙颛颜愿颡颠类颟颢顾颤颥显颦颅颞颧风飐飑飒台刮飓飔飏飖飕飗飘飙飚飞饣饥饤饦饨饪饫饬饭飧饮饴饲饱饰饳饺饸饼糍饷养饵饹饻饽馁饿馂饾余肴馄馃饯馅馆糊糇饧喂馉馇馎饩馏馊馌馍馒馐馑馓馈馔饥饶飨餍馋馕马驭冯驮驰驯驲驳驻驽驹驵驾骀驸驶驼驷骂骈骇骃骆骎骏骋骍骓骔骒骑骐骛骗骙䯄骞骘骝腾驺骚骟骡蓦骜骖骠骢驱骅骕骁骣骄验惊驿骤驴骧骥骦骊骉肮髅脏体髌髋发松胡须鬓斗闹哄阋阄郁鬶魉魇鱼鱽鱾鲀鲁鲂鱿鲄鲅鲆鲌鲉鲏鲇鲐鲍鲋鲊鲒鲘鲞鲕䲟鲖鲔鲛鲑鲜鲓鲪鲝鲧鲠鲩鲤鲨鲬鲻鲯鲭鲞鲷鲴鲱鲵鲲鲳鲸鲮鲰鲇鲺鳀鲫鳊鳈鲗鳂䲠鲽鳇䲡鳅鲾鳄鳆鳃鳁鳒鳑鳋鲥鳏䲢鳎鳐鳍鳁鲢鳌鳓鳘鲦鲣鲹鳗鳛鳔鳉鳙鳕鳖鳟鳝鳜鳞鲟鲼鲎鲙鳣鳡鳢鲿鲚鳠鳄鲈鲡鸟凫鸠凫鸤凤鸣鸢䴓鸩鸨鸦鸰鸵鸳鸲鸮鸱鸪鸯鸭鸸鸹鸻䴕鸿鸽䴔鸺鸼鹀鹃鹆鹁鹈鹅鹄鹉鹌鹏鹐鹎雕鹊鹓鹍䴖鸫鹑鹒鹋鹙鹕鹗鹖鹛鹜䴗鸧莺鹟鹤鹠鹡鹘鹣鹚鹚鹢鹞鸡䴘鹝鹧鹥鸥鸷鹨鸶鹪鹔鹩鹫鹇鹇鹬鹰鹭鸴㶉鹯䴙鹱鹲鸬鹴鹦鹳鹂鸾卤咸鹾碱盐丽麦麸面面曲曲面么么黄黉点党黪霉黡黩黾鼋鼌鼍冬鼹齐斋赍齑齿龀龁龂龅龇龃龆龄出龈啮龊龉龋腭龌龙厐庞䶮龚龛龟䜤鿒幺擡檐潨痹着睾","s2t_p":{"一只":"一隻","一并":"一併","分布":"分佈","分钟":"分鐘","制药":"製藥","单只":"單隻","反复":"反覆","合并":"合併","周期":"週期","哪只":"哪隻","回复":"回覆","回天":"迴天","回归":"迴歸","宽松":"寬鬆","布局":"佈局","折叠":"摺疊","拉升":"拉昇","振荡":"振盪","日志":"日誌","汇总":"彙總","漏斗":"漏斗","这只":"這隻","重复":"重複","震荡":"震盪","每只":"每隻","几只":"幾隻","松动":"鬆動","干脆":"乾脆","复杂":"複雜","关系":"關係","发布":"發佈","复盘":"覆盤","台风":"颱風","柜台":"櫃檯","修复":"修復","观察台":"觀察臺","实时":"實時","换手率":"換手率","复权":"復權","冲高":"衝高","冲刺":"衝刺","反弹":"反彈","反转":"反轉","回踩":"回踩","松弛":"鬆弛","发力":"發力","发现":"發現","发行":"發行","余量":"餘量","其余":"其餘","后面":"後面","后续":"後續","里面":"裡面","干线":"幹線","干预":"干預","准星":"準星","准确":"準確","标准":"標準","历史":"歷史","日历":"日曆","系统":"系統","系数":"係數"},"t2s_p":{"抬升":"抬升"}};
+  const S2T_CHAR = Object.create(null);
+  const T2S_CHAR = Object.create(null);
+  for (let i = 0; i < ZH_RAW.s2t_k.length; i++) S2T_CHAR[ZH_RAW.s2t_k[i]] = ZH_RAW.s2t_v[i];
+  for (let i = 0; i < ZH_RAW.t2s_k.length; i++) T2S_CHAR[ZH_RAW.t2s_k[i]] = ZH_RAW.t2s_v[i];
+  const S2T_PHR = ZH_RAW.s2t_p || {};
+  const T2S_PHR = ZH_RAW.t2s_p || {};
+  const S2T_MAX = Math.max(0, ...Object.keys(S2T_PHR).map(k => k.length));
+  const T2S_MAX = Math.max(0, ...Object.keys(T2S_PHR).map(k => k.length));
 
-  function el(id,h){const e=document.getElementById(id); if(e&&h!=null)e.innerHTML=h; return e;}
+  const LANG_HANS = 'zh-Hans';
+  const LANG_HANT = 'zh-Hant';
+  const CONV_CACHE = { [LANG_HANS]: new Map(), [LANG_HANT]: new Map() };
 
-  function metrics(){
-    const cards = [
-      ['本轮观察', fmt(SNAP.count||0), '本轮符合观察条件的标的数'],
-      ['全市场', fmt(SNAP.universe||0), ''],
-      ['漏斗候选', fmt(SNAP.funnel||0), ''],
-      ['今日观察', fmt(today.signals||0), ''],
-      ['市场 '+rgName, rgAct, '上涨家数 '+rgUp+' · 闸门 '+gate+' · 11年回测：5日持有效，熊市需空仓'],
+  function convertStr(text, lang) {
+    if (!text) return '';
+    const cache = CONV_CACHE[lang];
+    const hit = cache.get(text);
+    if (hit !== undefined) return hit;
+    const pmap = lang === LANG_HANT ? S2T_PHR : T2S_PHR;
+    const cmap = lang === LANG_HANT ? S2T_CHAR : T2S_CHAR;
+    const maxL = lang === LANG_HANT ? S2T_MAX : T2S_MAX;
+    let out = '';
+    const n = text.length;
+    let i = 0;
+    while (i < n) {
+      let matched = false;
+      const lim = Math.min(maxL, n - i);
+      for (let l = lim; l >= 2; l--) {
+        const sub = text.slice(i, i + l);
+        if (Object.prototype.hasOwnProperty.call(pmap, sub)) {
+          out += pmap[sub];
+          i += l;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        const ch = text[i];
+        out += cmap[ch] || ch;
+        i += 1;
+      }
+    }
+    if (cache.size > 4096) cache.clear();
+    cache.set(text, out);
+    return out;
+  }
+
+  function detectInitLang() {
+    try {
+      const qp = (new URLSearchParams(window.location.search).get('lang') || '').trim().toLowerCase();
+      if (['zh-hant', 'hant', 'tc', 'tw', 'hk', 'trad', '繁'].includes(qp)) return LANG_HANT;
+      if (['zh-hans', 'hans', 'sc', 'cn', 'simp', '简'].includes(qp)) return LANG_HANS;
+      const saved = window.localStorage.getItem('aw_lang');
+      if (saved === LANG_HANT || saved === LANG_HANS) return saved;
+    } catch (e) {}
+    return LANG_HANS;
+  }
+
+  function detectInitView() {
+    try {
+      const saved = window.localStorage.getItem('aw_view_mode');
+      if (saved === 'auto' || saved === 'desktop' || saved === 'mobile') return saved;
+    } catch (e) {}
+    return 'auto';
+  }
+
+  /* ---------- 2) 数据源（不改动 snapshot.js 数据逻辑） ---------- */
+  const SNAP = window.AW_SNAPSHOT || {};
+  const STRATEGIES = SNAP.strategies || [];
+  const STATS = SNAP.stats || {};
+  const REG = STATS.regime || {};
+  const TODAY = SNAP.today || {};
+  const METRICS = SNAP.metrics || {};
+  const RECS = SNAP.rows || [];
+  const LT_ROWS = SNAP.lt || [];
+  const LIVE = {};
+  const CLIENT_LOGS = [];
+
+  /* ---------- 3) UI 状态 ---------- */
+  const state = {
+    lang: detectInitLang(),
+    viewMode: detectInitView(),
+    activeTab: 'obs',
+    autoRefresh: true,
+    refreshing: false,
+    liveUpdatedAt: '',
+    liveUpdatedCount: 0,
+    // 观察记录双端共享筛选状态
+    selectedStrategies: new Set(),
+    minAtt: 0.0,
+    keyword: '',
+    showAllCols: false,
+    sortCol: 'final',
+    sortAsc: false,
+    mobileSort: 'final_desc',
+    mobilePage: 1,
+    // 中长期排序
+    ltSortCol: 'lt_score',
+    ltSortAsc: false,
+    // 拆解页当前标的 code
+    detailCode: '',
+  };
+
+  function t(val, lang) {
+    if (val === null || val === undefined) return '';
+    const s = String(val);
+    if (!s) return '';
+    return convertStr(s, lang || state.lang);
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function esc(val) {
+    return escHtml(t(val));
+  }
+
+  function fmtInt(n) {
+    if (n === null || n === undefined || n === '' || isNaN(Number(n))) return '-';
+    return Math.round(Number(n)).toLocaleString('en-US');
+  }
+
+  function fmtNum(val, digits, suffix, signed) {
+    if (val === null || val === undefined || val === '') return '-';
+    const f = Number(val);
+    if (!isFinite(f)) return '-';
+    const body = f.toFixed(digits == null ? 2 : digits);
+    const s = signed && f > 0 ? '+' + body : body;
+    return suffix ? s + suffix : s;
+  }
+
+  function chgPill(val) {
+    if (val === null || val === undefined || val === '' || isNaN(Number(val))) {
+      return '<span class="aw-chg aw-chg-flat">-</span>';
+    }
+    const f = Number(val);
+    const cls = f > 0 ? 'aw-chg-up' : (f < 0 ? 'aw-chg-dn' : 'aw-chg-flat');
+    return `<span class="aw-chg ${cls}">${f > 0 ? '+' : ''}${f.toFixed(2)}%</span>`;
+  }
+
+  function freshnessBadge(scanTime) {
+    const shortT = scanTime && scanTime.length >= 16 ? scanTime.slice(5, 16) : (scanTime || '-');
+    if (scanTime) {
+      const m = scanTime.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+      if (m) {
+        const dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+        const ageSec = Math.abs((Date.now() - dt.getTime()) / 1000);
+        if (ageSec <= 900) {
+          return `<span class="aw-badge aw-badge-live"><span class="aw-live-dot"></span>${esc('近期更新')} ${esc(shortT)}</span>`;
+        }
+      }
+    }
+    return `<span class="aw-badge aw-badge-snap"><span class="aw-live-dot"></span>${esc('快照')} ${esc(shortT)}</span>`;
+  }
+
+  function icPair(sid) {
+    const sit = METRICS.strategy_ic || {};
+    let icRaw, icirRaw;
+    if (sid === 'cross_sec') {
+      icRaw = METRICS.cross_sec_ic;
+      icirRaw = METRICS.cross_sec_icir;
+    } else {
+      icRaw = sit[sid];
+      icirRaw = sit[sid + '_icir'];
+    }
+    const icF = Number(icRaw), icirF = Number(icirRaw);
+    if (!isFinite(icF) || !isFinite(icirF)) return ['-', '-'];
+    if (icF >= 0.0127 && icirF >= 0.0893) {
+      return [(icF >= 0 ? '+' : '') + icF.toFixed(4), (icirF >= 0 ? '+' : '') + icirF.toFixed(4)];
+    }
+    return ['-', '-'];
+  }
+
+  function hasMetricsIc() {
+    return !!(METRICS && (METRICS.strategy_ic || METRICS.cross_sec_ic));
+  }
+
+  /* ---------- 4) 筛选与排序（双端共享，简繁搜索互通） ---------- */
+  function getStrategyOptions() {
+    const map = new Map();
+    for (const s of STRATEGIES) {
+      if (s && s.name) {
+        const key = t(s.name, LANG_HANS);
+        if (!map.has(key)) map.set(key, { key, raw: s.name, count: Number(s.count || 0) });
+      }
+    }
+    for (const r of RECS) {
+      if (r && r.strategy) {
+        const key = t(r.strategy, LANG_HANS);
+        if (!map.has(key)) map.set(key, { key, raw: r.strategy, count: 0 });
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  function getFilteredRows() {
+    let list = RECS.slice();
+    if (state.selectedStrategies.size > 0) {
+      list = list.filter(r => state.selectedStrategies.has(t(r.strategy || '', LANG_HANS)));
+    }
+    if (state.minAtt > 0) {
+      list = list.filter(r => Number(r.final != null ? r.final : (r.score || 0)) >= state.minAtt);
+    }
+    if (state.keyword && state.keyword.trim()) {
+      const kNorm = t(state.keyword.trim(), LANG_HANS).toLowerCase();
+      list = list.filter(r =>
+        String(r.code || '').toLowerCase().includes(kNorm) ||
+        t(r.name || '', LANG_HANS).toLowerCase().includes(kNorm) ||
+        t(r.reason || '', LANG_HANS).toLowerCase().includes(kNorm) ||
+        t(r.strategy || '', LANG_HANS).toLowerCase().includes(kNorm)
+      );
+    }
+    return list;
+  }
+
+  function sortList(list, col, asc) {
+    const dir = asc ? 1 : -1;
+    return list.slice().sort((a, b) => {
+      let va = col === 'final' ? (a.final != null ? a.final : a.score) : a[col];
+      let vb = col === 'final' ? (b.final != null ? b.final : b.score) : b[col];
+      if (col === 'ic') { va = icPair(a.strategy_id)[0]; vb = icPair(b.strategy_id)[0]; }
+      if (col === 'icir') { va = icPair(a.strategy_id)[1]; vb = icPair(b.strategy_id)[1]; }
+      const na = (va === null || va === undefined || va === '' || va === '-') ? NaN : Number(va);
+      const nb = (vb === null || vb === undefined || vb === '' || vb === '-') ? NaN : Number(vb);
+      if (isFinite(na) && isFinite(nb)) return (na - nb) * dir;
+      if (isFinite(na)) return -1;
+      if (isFinite(nb)) return 1;
+      return t(va || '', state.lang).localeCompare(t(vb || '', state.lang), state.lang) * dir;
+    });
+  }
+
+  /* ---------- 5) 渲染：顶部 / 工具条 / KPI / 漏斗 / Tabs / 页脚 ---------- */
+  function renderChrome() {
+    document.documentElement.lang = state.lang;
+    document.title = t('大牛 · 信号观察台');
+    document.body.setAttribute('data-view', state.viewMode);
+
+    // 顶栏
+    const rounds = TODAY.rounds || 0;
+    const src = SNAP.source || 'tencent';
+    const livePill = state.liveUpdatedAt
+      ? `<span class="aw-badge aw-badge-live">${esc('行情')} ${esc(state.liveUpdatedAt)}</span>`
+      : '';
+    document.getElementById('topbar').innerHTML =
+      '<div class="aw-brand">' +
+        '<div class="aw-title-row">' +
+          `<h1 class="aw-title">${esc('大牛 · 信号观察台')}</h1>` +
+          `<span class="aw-badge">${esc('观察')}</span>` +
+        '</div>' +
+        `<div class="aw-sub">${esc('实时行情 · 结构观察 · 六维拆解 · 波动度量 · 仅作信息参考，不构成交易建议')}</div>` +
+      '</div>' +
+      '<div class="aw-status-group">' +
+        freshnessBadge(SNAP.time || '') +
+        livePill +
+        `<span class="aw-badge">${esc(`第 ${rounds} 轮`)}</span>` +
+        `<span class="aw-badge aw-badge-neutral">${esc(src)}</span>` +
+      '</div>';
+
+    // 工具条文案与选中态
+    const viewLabels = { auto: '自动适配', desktop: '桌面宽表', mobile: '手机卡片' };
+    document.getElementById('viewModeSeg').setAttribute('aria-label', t('布局视图'));
+    document.querySelectorAll('#viewModeSeg button').forEach(btn => {
+      const m = btn.dataset.mode;
+      btn.textContent = t(viewLabels[m]);
+      btn.setAttribute('aria-pressed', String(state.viewMode === m));
+    });
+
+    document.getElementById('langSeg').setAttribute('aria-label', t('简繁切换'));
+    document.querySelectorAll('#langSeg button').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(state.lang === btn.dataset.lang));
+    });
+
+    document.getElementById('autoRefreshChk').checked = state.autoRefresh;
+    document.getElementById('autoRefreshLabel').textContent = t('自动刷新 20s');
+    const refBtn = document.getElementById('refreshNowBtn');
+    refBtn.textContent = t(state.refreshing ? '刷新中…' : '立即刷新');
+    refBtn.disabled = state.refreshing;
+
+    // KPI 栅格
+    const rgName = { bull: '牛市', range: '震荡', weak: '偏弱', bear: '熊市' }[REG.regime] || '未知';
+    const rgAction = { bull: '可满仓', range: '半仓观察', weak: '半仓', bear: '空仓观察' }[REG.regime] || '观望';
+    const upPct = REG.up_ratio != null ? Math.round(Number(REG.up_ratio) * 100) + '%' : '-';
+    const gate = REG.gate != null ? REG.gate : '-';
+
+    document.getElementById('kpiGrid').setAttribute('aria-label', t('核心指标'));
+    document.getElementById('kpiGrid').innerHTML =
+      `<div class="aw-kpi-card"><div class="aw-kpi-label">${esc('本轮观察')}</div><div class="aw-kpi-val">${fmtInt(SNAP.count || 0)}</div><div class="aw-kpi-sub">${esc('本轮符合观察条件')}</div></div>` +
+      `<div class="aw-kpi-card"><div class="aw-kpi-label">${esc('全市场')}</div><div class="aw-kpi-val">${fmtInt(SNAP.universe || 0)}</div><div class="aw-kpi-sub">${esc('扫描覆盖标的')}</div></div>` +
+      `<div class="aw-kpi-card"><div class="aw-kpi-label">${esc('漏斗候选')}</div><div class="aw-kpi-val">${fmtInt(SNAP.funnel || 0)}</div><div class="aw-kpi-sub">${esc('基础条件过关')}</div></div>` +
+      `<div class="aw-kpi-card"><div class="aw-kpi-label">${esc('今日观察')}</div><div class="aw-kpi-val">${fmtInt(TODAY.signals || 0)}</div><div class="aw-kpi-sub">${esc('当日累计命中')}</div></div>` +
+      `<div class="aw-kpi-card aw-kpi-regime"><div class="aw-kpi-label">${esc('市场')} · ${esc(rgName)}</div><div class="aw-kpi-val">${esc(rgAction)}</div><div class="aw-kpi-sub">${esc('上涨')} ${upPct} · ${esc('闸门')} ${esc(gate)}</div></div>`;
+
+    // 漏斗与元信息条
+    document.getElementById('funnelBar').innerHTML =
+      '<div class="aw-funnel-steps">' +
+        `<b>${fmtInt(SNAP.universe || 0)}</b> ${esc('全市场')} → ` +
+        `<b>${fmtInt(SNAP.funnel || 0)}</b> ${esc('基础过关')} → ` +
+        `<b>${fmtInt(SNAP.checked || 0)}</b> ${esc('结构检查')} → ` +
+        `<span class="aw-nowrap"><span class="aw-hit">${fmtInt(SNAP.count || 0)}</span> ${esc('观察中')}</span>` +
+        `<span class="aw-nowrap">（${esc('剔除')} <b>${fmtInt(TODAY.deleted || 0)}</b>）</span>` +
+      '</div>' +
+      '<div class="aw-funnel-meta">' +
+        `${esc('累计处理')} <b>${fmtInt(TODAY.processed || 0)}</b> · ` +
+        `${esc('源')} ${esc(SNAP.source || '-')} · ` +
+        `${esc('耗时')} ${esc(SNAP.elapsed != null ? SNAP.elapsed : '-')}s` +
+      '</div>';
+
+    // Tab 标签
+    document.getElementById('tab-btn-obs').textContent = t(`观察 (${RECS.length})`);
+    document.getElementById('tab-btn-detail').textContent = t('拆解 & 策略');
+    document.getElementById('tab-btn-lt').textContent = t('中长期');
+    document.getElementById('tab-btn-log').textContent = t('战报 & 日志');
+
+    // 页脚
+    const refreshNote = state.autoRefresh
+      ? '实时行情自动刷新已开启（浏览器直连腾讯接口 qt.gtimg.cn · 每 20 秒更新价格 / 涨幅 / 换手）'
+      : '实时行情自动刷新已暂停（可点击顶部「立即刷新」手动更新）';
+    document.getElementById('footerBar').innerHTML =
+      `${esc(refreshNote)} · ${esc('静态快照由 update_snapshot.py 生成')} · ${esc('信号观察台仅供信息参考，不构成任何投资建议。')}`;
+  }
+
+  /* ---------- 6) 渲染：Tab 1 观察记录（桌面宽表 + 手机卡片） ---------- */
+  function renderStratMultiSelect(btnId, menuId) {
+    const opts = getStrategyOptions();
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    if (state.selectedStrategies.size === 0) {
+      btn.textContent = t('全部类型（可多选）');
+    } else {
+      const names = opts.filter(o => state.selectedStrategies.has(o.key)).map(o => t(o.raw));
+      btn.textContent = names.length <= 2 ? names.join('、') : t(`已选 ${names.length} 个类型`);
+    }
+    menu.innerHTML = opts.map(o => {
+      const checked = state.selectedStrategies.has(o.key) ? 'checked' : '';
+      return `<label class="aw-ms-opt"><span class="aw-ms-opt-l"><input type="checkbox" data-strat="${escHtml(o.key)}" ${checked}><span>${esc(o.raw)}</span></span><span class="aw-ms-cnt">${fmtInt(o.count)}</span></label>`;
+    }).join('') +
+    (state.selectedStrategies.size > 0
+      ? `<div class="aw-ms-foot"><button type="button" class="aw-ms-clear" data-clear="1">${esc('清空筛选')}</button></div>`
+      : '');
+  }
+
+  function renderObsTab() {
+    // 同步双端筛选控件文案与值
+    document.getElementById('dStratLbl').textContent = t('类型筛选');
+    document.getElementById('dMinLbl').textContent = t('最低关注度');
+    document.getElementById('dMinVal').textContent = state.minAtt.toFixed(1);
+    document.getElementById('dMinRange').value = String(state.minAtt);
+    document.getElementById('dKwLbl').textContent = t('搜索代码 / 名称 / 依据');
+    const dKw = document.getElementById('dKwInput');
+    dKw.placeholder = t('输入代码、简称或关键词');
+    if (dKw.value !== state.keyword) dKw.value = state.keyword;
+    document.getElementById('dAllColsChk').checked = state.showAllCols;
+    document.getElementById('dAllColsLbl').textContent = t('全部专业列');
+
+    document.getElementById('mKwLbl').textContent = t('搜索代码 / 名称 / 依据');
+    const mKw = document.getElementById('mKwInput');
+    mKw.placeholder = t('输入代码、简称或关键词');
+    if (mKw.value !== state.keyword) mKw.value = state.keyword;
+    document.getElementById('mStratLbl').textContent = t('类型筛选');
+    document.getElementById('mMinLbl').textContent = t('最低关注度');
+    document.getElementById('mMinVal').textContent = state.minAtt.toFixed(1);
+    document.getElementById('mMinRange').value = String(state.minAtt);
+    document.getElementById('mSortLbl').textContent = t('排序方式');
+
+    const sortOpts = [
+      ['final_desc', '关注度降序'],
+      ['chg_desc', '涨幅降序'],
+      ['score_desc', '形态强度降序'],
+      ['vol_asc', '预期振幅升序'],
     ];
-    el('metricsRow', cards.map(c=>
-      `<div class="metric"><div class="label">${c[0]}</div><div class="value">${c[1]}</div>`+
-      (c[2]?`<div class="help">${c[2]}</div>`:'')+`</div>`).join(''));
-    el('captionLine', `数据源 <b>${SNAP.source||'tencent'}</b> · 扫描耗时 ${SNAP.elapsed}s · `+
-      `最近扫描 ${SNAP.time} · 第 ${today.rounds||0} 轮`);
-    el('roundBadge', `${today.rounds||0} 轮`);
-    el('srcBadge', SNAP.source||'tencent');
-  }
+    const mSortSel = document.getElementById('mSortSelect');
+    mSortSel.innerHTML = sortOpts.map(([v, l]) =>
+      `<option value="${v}" ${state.mobileSort === v ? 'selected' : ''}>${esc(l)}</option>`
+    ).join('');
 
-  function funnel(){
-    el('funnelLine',
-      `<b>${fmt(SNAP.universe||0)}</b> 全市场`+
-      `<span class="arrow">→</span><b>${fmt(SNAP.funnel||0)}</b> 基础过关`+
-      `<span class="arrow">→</span><b>${fmt(SNAP.checked||0)}</b> 结构检查`+
-      `<span class="arrow">→</span><b class="g">${fmt(SNAP.count||0)}</b> 观察中`+
-      `<span class="arrow">→</span><b>${fmt(today.deleted||0)}</b> 剔除`+
-      ` · 单轮 <b>${SNAP.elapsed}s</b>`);
-  }
+    renderStratMultiSelect('dStratBtn', 'dStratMenu');
+    renderStratMultiSelect('mStratBtn', 'mStratMenu');
 
-  function strategyCards(){
-    if(!S.length){el('strategyCards','<div class="aw-card">无策略数据</div>');return;}
-    el('strategyCards', S.map(s=>
-      `<div class="aw-card ${s.count>0?'on':''}">`+
-      `<span class="idx">${s.order}</span><span class="name">${s.name}</span>`+
-      `<span class="tag">${s.tag}</span>`+
-      `<div class="desc">${s.desc}</div>`+
-      `<div class="rule">${s.rule}</div>`+
-      `<div class="done">本轮符合 ${s.count} · 累计处理 ${fmt(today.processed||0)}</div>`+
-      `</div>`).join(''));
-  }
+    const filtered = getFilteredRows();
 
-  function warReport(){
-    const b=[
-      ['今日观察', fmt(today.signals||0)],
-      ['已处理', fmt(today.processed||0)],
-      ['扫描轮次', today.rounds||0],
+    // ----- 桌面端宽表 -----
+    const dSorted = sortList(filtered, state.sortCol, state.sortAsc);
+    document.getElementById('dObsCaption').textContent = t(
+      `数据时间 ${SNAP.time || '-'} · 共 ${dSorted.length} / ${RECS.length} 条 · ` +
+      (state.showAllCols
+        ? '已展开全部专业列（名称列已左固定，可横向滚动；点击任意行可查看六维拆解）'
+        : '当前为默认 9 核心列（打开「全部专业列」可查看换手 / 截面 / 日内 / 财务；点击任意行可查看六维拆解）')
+    );
+
+    const compactCols = [
+      'name', 'code', 'price', 'change_pct', 'final',
+      'pred_vol', 'strategy', 'score', 'reason',
     ];
-    el('warReport', b.map(x=>`<div class="metric"><div class="label">${x[0]}</div>`+
-      `<div class="value">${x[1]}</div></div>`).join(''));
+    const fullCols = [
+      'name', 'code', 'price', 'change_pct', 'turnover',
+      'strategy', 'shape', 'score', 'cs_score', 'final',
+      ...(hasMetricsIc() ? ['ic', 'icir'] : []),
+      'pred_vol', 'risk_tag', 'intraday_strength', 'intraday_score',
+      'fin_score', 'fin_tag', 'board', 'reason',
+    ];
+    const cols = state.showAllCols ? fullCols : compactCols;
+
+    const colDefs = {
+      name: { label: '名称' },
+      code: { label: '代码' },
+      price: { label: '价格' },
+      change_pct: { label: '涨幅%' },
+      turnover: { label: '换手%' },
+      strategy: { label: '类型' },
+      shape: { label: '形态' },
+      score: { label: '形态强度' },
+      cs_score: { label: '截面位' },
+      final: { label: '关注度' },
+      ic: { label: '实测IC', title: '策略实测截面 IC，双达标（IC>=0.0127 且 ICIR>=0.0893）才展示数值' },
+      icir: { label: 'ICIR', title: '策略实测 ICIR（IC均值/标准差），门槛 >=0.0893' },
+      pred_vol: { label: '预期振幅%', title: '波动率模型预测次日振幅，仅描述风险大小，不预测方向' },
+      risk_tag: { label: '波动' },
+      intraday_strength: { label: '日内强度%' },
+      intraday_score: { label: '日内分' },
+      fin_score: { label: '财务分' },
+      fin_tag: { label: '报告期' },
+      board: { label: '板块' },
+      reason: { label: '观察依据', left: true },
+    };
+
+    const wrap = document.getElementById('dObsTableWrap');
+    if (!RECS.length) {
+      wrap.innerHTML = `<div class="aw-empty">${esc('本轮无观察对象')}</div>`;
+    } else if (!dSorted.length) {
+      wrap.innerHTML = `<div class="aw-empty">${esc('当前筛选条件下无匹配标的')}</div>`;
+    } else {
+      const thead = '<thead><tr>' + cols.map(c => {
+        const d = colDefs[c] || { label: c };
+        const arw = state.sortCol === c ? `<span class="arw">${state.sortAsc ? '▲' : '▼'}</span>` : '';
+        const titleAttr = d.title ? ` title="${esc(d.title)}"` : '';
+        return `<th data-col="${c}" class="${d.left ? 'left' : ''}"${titleAttr}>${esc(d.label)}${arw}</th>`;
+      }).join('') + '</tr></thead>';
+
+      const tbody = '<tbody>' + dSorted.map(r => {
+        const cells = cols.map(c => {
+          if (c === 'name') return `<td class="name-cell">${esc(r.name || '-')}</td>`;
+          if (c === 'code') return `<td class="code-cell">${esc(r.code || '')}</td>`;
+          if (c === 'price') return `<td>${fmtNum(r.price, 2)}</td>`;
+          if (c === 'change_pct') {
+            const v = Number(r.change_pct);
+            const cls = isFinite(v) ? (v > 0 ? 'up' : (v < 0 ? 'dn' : 'flat')) : 'flat';
+            return `<td class="${cls}">${fmtNum(r.change_pct, 2, '', true)}</td>`;
+          }
+          if (c === 'turnover') return `<td>${fmtNum(r.turnover, 2)}</td>`;
+          if (c === 'strategy') return `<td>${esc(r.strategy || '-')}</td>`;
+          if (c === 'shape') return `<td>${esc(r.shape || '-')}</td>`;
+          if (c === 'score') return `<td>${fmtNum(r.score, 2)}</td>`;
+          if (c === 'cs_score') return `<td>${fmtNum(r.cs_score, 2)}</td>`;
+          if (c === 'final') return `<td class="att-cell">${fmtNum(r.final != null ? r.final : r.score, 2)}</td>`;
+          if (c === 'ic') return `<td>${esc(icPair(r.strategy_id)[0])}</td>`;
+          if (c === 'icir') return `<td>${esc(icPair(r.strategy_id)[1])}</td>`;
+          if (c === 'pred_vol') return `<td>${fmtNum(r.pred_vol, 2)}</td>`;
+          if (c === 'risk_tag') return `<td>${r.risk_tag ? esc(`${r.risk_icon || ''} ${r.risk_tag}`.trim()) : '-'}</td>`;
+          if (c === 'intraday_strength') {
+            const v = Number(r.intraday_strength);
+            const cls = isFinite(v) ? (v > 0 ? 'up' : (v < 0 ? 'dn' : 'flat')) : 'flat';
+            return `<td class="${cls}">${fmtNum(r.intraday_strength, 2, '', true)}</td>`;
+          }
+          if (c === 'intraday_score') return `<td>${fmtNum(r.intraday_score, 2)}</td>`;
+          if (c === 'fin_score') return `<td>${fmtNum(r.fin_score, 2)}</td>`;
+          if (c === 'fin_tag') return `<td>${esc(r.fin_tag || '-')}</td>`;
+          if (c === 'board') return `<td>${esc(r.board || '-')}</td>`;
+          if (c === 'reason') return `<td class="left">${esc(r.reason || '-')}</td>`;
+          return `<td>${esc(r[c] != null ? r[c] : '-')}</td>`;
+        }).join('');
+        return `<tr class="clickable" data-code="${escHtml(r.code || '')}">${cells}</tr>`;
+      }).join('') + '</tbody>';
+
+      wrap.innerHTML = `<table class="aw-tbl ${state.showAllCols ? 'sticky-first' : ''}">${thead}${tbody}</table>`;
+    }
+
+    // ----- 移动端分页卡片列表 -----
+    document.getElementById('mFilterSummary').textContent = t(`筛选与排序（匹配 ${filtered.length} / ${RECS.length} 条）`);
+    const mSortMap = {
+      final_desc: ['final', false],
+      chg_desc: ['change_pct', false],
+      score_desc: ['score', false],
+      vol_asc: ['pred_vol', true],
+    };
+    const [mCol, mAsc] = mSortMap[state.mobileSort] || ['final', false];
+    const mSorted = sortList(filtered, mCol, mAsc);
+    const mBox = document.getElementById('mObsCards');
+
+    if (!RECS.length) {
+      mBox.innerHTML = `<div class="aw-empty">${esc('本轮无观察对象')}</div>`;
+      return;
+    }
+    if (!mSorted.length) {
+      mBox.innerHTML = `<div class="aw-empty">${esc('当前筛选条件下无匹配标的')}</div>`;
+      return;
+    }
+
+    const pageSize = 20;
+    const pages = Math.max(1, Math.ceil(mSorted.length / pageSize));
+    state.mobilePage = Math.max(1, Math.min(state.mobilePage, pages));
+    const start = (state.mobilePage - 1) * pageSize;
+    const end = Math.min(mSorted.length, start + pageSize);
+    const chunk = mSorted.slice(start, end);
+
+    let html = '<div class="aw-stock-list">';
+    for (const r of chunk) {
+      const pills = [];
+      if (r.risk_tag) pills.push(`<span class="aw-sc-pill">${esc(`${r.risk_icon || ''} ${r.risk_tag}`.trim())}</span>`);
+      if (r.intraday_tag) {
+        const istr = fmtNum(r.intraday_strength, 2, '%', true);
+        pills.push(`<span class="aw-sc-pill">${esc(`${r.intraday_icon || ''} ${r.intraday_tag}`.trim())} ${istr === '-' ? '' : istr}</span>`);
+      }
+      if (r.fin_score != null && isFinite(Number(r.fin_score))) {
+        pills.push(`<span class="aw-sc-pill">${esc('财务')} ${fmtNum(r.fin_score, 2)}</span>`);
+      }
+      if (r.board) pills.push(`<span class="aw-sc-pill">${esc(r.board)}</span>`);
+      const icv = icPair(r.strategy_id)[0];
+      if (icv !== '-') pills.push(`<span class="aw-sc-pill">IC ${esc(icv)}</span>`);
+
+      html +=
+        `<article class="aw-stock-card clickable" data-code="${escHtml(r.code || '')}">` +
+          '<div class="aw-sc-top">' +
+            '<div class="aw-sc-id">' +
+              `<div class="aw-sc-name-row"><span class="aw-sc-name">${esc(r.name || '-')}</span><span class="aw-sc-code">${esc(r.code || '')}</span></div>` +
+              `<span class="aw-sc-strat">${esc(r.strategy || '-')}</span>` +
+            '</div>' +
+            '<div class="aw-sc-price-col">' +
+              `<span class="aw-sc-price">${fmtNum(r.price, 2)}</span>${chgPill(r.change_pct)}` +
+            '</div>' +
+          '</div>' +
+          '<div class="aw-sc-metrics">' +
+            `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('关注度')}</div><div class="aw-sc-mv">${fmtNum(r.final != null ? r.final : r.score, 2)}</div></div>` +
+            `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('形态强度')}</div><div class="aw-sc-mv">${fmtNum(r.score, 2)}</div></div>` +
+            `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('预期振幅')}</div><div class="aw-sc-mv">${fmtNum(r.pred_vol, 2, '%')}</div></div>` +
+            `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('换手率')}</div><div class="aw-sc-mv">${fmtNum(r.turnover, 2, '%')}</div></div>` +
+          '</div>' +
+          (pills.length ? `<div class="aw-sc-tags">${pills.join('')}</div>` : '') +
+          (r.reason ? `<div class="aw-sc-reason">${esc(r.reason)}</div>` : '') +
+        '</article>';
+    }
+    html += '</div>';
+
+    if (pages > 1) {
+      html +=
+        '<div class="aw-pager">' +
+          `<div class="aw-caption">${esc(`当前第 ${state.mobilePage} / ${pages} 页（展示第 ${start + 1}–${end} 条，共 ${mSorted.length} 条）`)}</div>` +
+          '<div class="aw-pager-btns">' +
+            `<button type="button" class="aw-btn" id="mPrevBtn" ${state.mobilePage <= 1 ? 'disabled' : ''}>${esc('上一页')}</button>` +
+            `<button type="button" class="aw-btn" id="mNextBtn" ${state.mobilePage >= pages ? 'disabled' : ''}>${esc('下一页')}</button>` +
+          '</div>' +
+        '</div>';
+    }
+    mBox.innerHTML = html;
   }
 
-  function logs(){
-    const L = SNAP.log || [];
-    el('logBox', L.slice(-18).map(x=>
-      `<span style="color:#3f5670">${x.t||''}</span> ${x.msg||''}`).join('<br>') ||
-      '暂无日志');
+  /* ---------- 7) 渲染：Tab 2 拆解 & 策略 ---------- */
+  function renderDetailTab() {
+    const targetArea = document.getElementById('detailTargetArea');
+    const stratArea = document.getElementById('strategyArea');
+
+    if (!RECS.length) {
+      targetArea.innerHTML = `<div class="aw-empty">${esc('本轮无观察对象')}</div>`;
+    } else {
+      const sorted = sortList(RECS, 'final', false);
+      let cur = sorted.find(r => String(r.code) === String(state.detailCode));
+      if (!cur) {
+        cur = sorted[0];
+        state.detailCode = String(cur.code || '');
+      }
+
+      const pickerHtml =
+        '<div class="aw-field aw-detail-picker">' +
+          `<label class="aw-field-label" for="detailTargetSel">${esc('选择观察标的')}</label>` +
+          '<select class="aw-select" id="detailTargetSel">' +
+            sorted.map(r => {
+              const att = fmtNum(r.final != null ? r.final : r.score, 2);
+              const lbl = `${t(r.name || '-')} (${r.code || ''}) · ${t('关注度')} ${att} · ${t(r.strategy || '-')}`;
+              const sel = String(r.code) === String(cur.code) ? 'selected' : '';
+              return `<option value="${escHtml(r.code || '')}" ${sel}>${escHtml(lbl)}</option>`;
+            }).join('') +
+          '</select>' +
+        '</div>';
+
+      // 左栏：Hero 卡 + 关键指标 + 止损被扫风险提示
+      const heroHtml =
+        `<h2 class="aw-sec-title">${esc('当前标的')}</h2>` +
+        '<div class="aw-hero-card">' +
+          '<div class="aw-hero-top">' +
+            `<div class="aw-hero-name">${esc(cur.name || '-')}<span class="aw-hero-code">${esc(cur.code || '')}</span></div>` +
+            `<div class="aw-hero-price-box"><span class="aw-hero-price">${fmtNum(cur.price, 2)}</span>${chgPill(cur.change_pct)}</div>` +
+          '</div>' +
+          `<div class="aw-hero-meta">${esc('类型')} ${esc(cur.strategy || '-')} · ${esc('形态')} ${esc(cur.shape || '-')} · ${esc('换手')} ${fmtNum(cur.turnover, 2, '%')}` +
+          (cur.board ? ` · ${esc('板块')} ${esc(cur.board)}` : '') +
+          '</div>' +
+          `<div class="aw-hero-reason">${esc(cur.reason || '-')}</div>` +
+        '</div>';
+
+      const detailItems = [
+        [esc('形态强度'), fmtNum(cur.score, 2), esc('结构强度 0~5')],
+        [esc('截面相对位'), fmtNum(cur.cs_score || 0, 2), esc('同池截面位置 0~5')],
+        [esc('综合关注度'), fmtNum(cur.final != null ? cur.final : cur.score, 2), esc('综合 0~6 · 仅供参考')],
+      ];
+      if (cur.pred_vol != null && isFinite(Number(cur.pred_vol))) {
+        detailItems.push([
+          esc('次日预期振幅'),
+          fmtNum(cur.pred_vol, 2, '%'),
+          `${esc(`${cur.risk_icon || ''} ${cur.risk_tag || '-'}`.trim())} · ${esc('仅度量风险')}`,
+        ]);
+      }
+      if (cur.intraday_score != null && isFinite(Number(cur.intraday_score))) {
+        detailItems.push([
+          esc('日内强度'),
+          fmtNum(cur.intraday_strength, 2, '%', true),
+          `${esc(`${cur.intraday_icon || ''} ${cur.intraday_tag || '-'}`.trim())} · ${esc('分')} ${fmtNum(cur.intraday_score, 2)}`,
+        ]);
+      }
+      if (cur.fin_score != null && isFinite(Number(cur.fin_score))) {
+        detailItems.push([
+          esc('财务综合分'),
+          fmtNum(cur.fin_score, 2),
+          `${esc('报告期')} ${esc(cur.fin_tag || '-')}`,
+        ]);
+      } else if (cur.amount != null && isFinite(Number(cur.amount))) {
+        const yi = (Number(cur.amount) / 1e8).toFixed(2);
+        detailItems.push([
+          esc('当日成交额'),
+          `${yi}${esc('亿')}`,
+          `${esc('换手率')} ${fmtNum(cur.turnover, 2, '%')}`,
+        ]);
+      }
+
+      const detailGridHtml = '<div class="aw-detail-grid">' + detailItems.map(([k, v, s]) =>
+        `<div class="aw-detail-item"><div class="aw-detail-k">${k}</div><div class="aw-detail-v">${v}</div><div class="aw-detail-sub">${s}</div></div>`
+      ).join('') + '</div>';
+
+      let riskHtml = '';
+      if (cur.pred_vol != null && isFinite(Number(cur.pred_vol))) {
+        const pv = Number(cur.pred_vol);
+        const hints = [3, 5, 8, 10].map(sl => {
+          const lvl = pv >= sl ? '高' : (pv >= sl * 0.6 ? '中' : '低');
+          return esc(`-${sl}%：${lvl}`);
+        });
+        const warnTxt = pv >= 5 ? '偏高波动' : (pv >= 3 ? '中等波动' : '低波动');
+        riskHtml =
+          '<div class="aw-risk-box">' +
+            `<b>${esc(`止损被扫风险（${warnTxt}）`)}</b>：${esc('预期日振幅')} <b>${pv.toFixed(2)}%</b>，` +
+            `${esc('单日触及各档止损概率参考')} → ${hints.join(' · ')}${esc('（风险提示，不构成买卖建议）')}` +
+          '</div>';
+      }
+
+      // 右栏：六维拆解 + 截面因子（如有） + 财务指标明细（如有）
+      const fac = cur.fac_scores || {};
+      const notes = cur.fac_notes || {};
+      const cn = { capital: '资金', daily: '日线', cycle: '周期', theme: '题材', pattern: '形态', ma: '均线' };
+      const order = ['capital', 'daily', 'cycle', 'theme', 'pattern', 'ma'];
+      let rightHtml = `<h2 class="aw-sec-title">${esc('六维拆解（描述性）')}</h2><div class="aw-factor-grid">`;
+      for (const k of order) {
+        const v = Number(fac[k] || 0);
+        const pct = Math.max(0, Math.min(100, Math.round((v / 5) * 100)));
+        const tip = notes[k] ? esc(notes[k]) : esc('暂无明显特征');
+        rightHtml +=
+          '<div class="aw-factor">' +
+            `<div class="aw-factor-head"><span class="aw-factor-k">${esc(cn[k])}</span><span class="aw-factor-v">${v.toFixed(1)} / 5</span></div>` +
+            `<div class="aw-bar-track"><div class="aw-bar-fill" style="width:${pct}%"></div></div>` +
+            `<div class="aw-factor-tip">${tip}</div>` +
+          '</div>';
+      }
+      rightHtml += '</div>';
+
+      // 截面因子（仅确有值时展示，消除空壳卡片）
+      const csKeys = [
+        ['low_vol', '低波动'], ['low_rsi', '超买约束'], ['near_ma60', '回踩深度'],
+        ['trend_ok', '长趋势'], ['shrink', '缩量度'], ['mid_mom', '中期动量'],
+      ];
+      const csPresent = csKeys.filter(([k]) => cur['cs_' + k] != null && isFinite(Number(cur['cs_' + k])));
+      if (csPresent.length) {
+        const csIc = METRICS.cross_sec_ic || '+0.0495';
+        rightHtml +=
+          '<div class="aw-card" style="margin-top:10px">' +
+          `<div style="color:var(--aw-accent);font-size:13px;font-weight:700;margin-bottom:6px">${esc('截面因子（同池百分位 · 实测IC')} ${esc(csIc)}）</div>`;
+        for (const [k, lbl] of csPresent) {
+          const vf = Number(cur['cs_' + k]);
+          const pct = Math.max(0, Math.min(100, Math.round((vf / 5) * 100)));
+          rightHtml +=
+            `<div class="aw-factor-head" style="margin:4px 0 2px"><span style="color:#5c3a21;font-weight:600">${esc(lbl)}</span><span class="aw-factor-v">${vf.toFixed(1)}</span></div>` +
+            `<div class="aw-bar-track"><div class="aw-bar-fill" style="width:${pct}%"></div></div>`;
+        }
+        rightHtml += '</div>';
+      }
+
+      // 财务指标明细（如有）
+      if (cur.fin_factors && typeof cur.fin_factors === 'object' && Object.keys(cur.fin_factors).length) {
+        rightHtml +=
+          '<div class="aw-card" style="margin-top:10px">' +
+          `<div style="color:var(--aw-accent);font-size:13px;font-weight:700">${esc('财务指标明细')}（${esc(cur.fin_tag || '-')}）</div>` +
+          '<div class="aw-fin-grid">' +
+          Object.entries(cur.fin_factors).map(([fk, fv]) =>
+            `<div class="aw-fin-chip"><span class="fk">${esc(fk)}</span><span class="fv">${fmtNum(fv, 1, '%')}</span></div>`
+          ).join('') +
+          '</div></div>';
+      }
+
+      targetArea.innerHTML =
+        pickerHtml +
+        '<div class="aw-detail-cols">' +
+          `<div>${heroHtml}${detailGridHtml}${riskHtml}</div>` +
+          `<div>${rightHtml}</div>` +
+        '</div>';
+    }
+
+    // 观察类型：本轮命中突出展示，未命中收纳进折叠区
+    const active = STRATEGIES.filter(s => Number(s.count || 0) > 0);
+    const idle = STRATEGIES.filter(s => Number(s.count || 0) <= 0);
+    let sHtml = `<h2 class="aw-sec-title">${esc(`本轮命中观察类型（${active.length} / ${STRATEGIES.length}）`)}</h2>`;
+    if (active.length) {
+      sHtml += '<div class="aw-strat-grid">' + active.map(s =>
+        '<div class="aw-strat-card on">' +
+          '<div class="aw-strat-head">' +
+            `<div class="aw-strat-title"><span class="aw-strat-idx">${esc(s.order != null ? s.order : '')}</span><span>${esc(s.name || '-')}</span><span class="aw-strat-tag">${esc(s.tag || '')}</span></div>` +
+            `<span class="aw-strat-count">${esc(`本轮符合 ${Number(s.count || 0)} 只`)}</span>` +
+          '</div>' +
+          `<div class="aw-strat-desc">${esc(s.desc || '')}</div>` +
+          `<div class="aw-strat-rule">${esc(s.rule || '')}</div>` +
+        '</div>'
+      ).join('') + '</div>';
+    } else {
+      sHtml += `<div class="aw-empty">${esc('本轮暂无命中的观察类型')}</div>`;
+    }
+
+    if (idle.length) {
+      sHtml +=
+        '<details class="aw-expander" style="margin-top:10px">' +
+          `<summary>${esc(`其余 ${idle.length} 个本轮未命中观察类型`)}</summary>` +
+          '<div class="aw-expander-body">' +
+            '<div class="aw-strat-grid" style="margin:0">' + idle.map(s =>
+              '<div class="aw-strat-card">' +
+                '<div class="aw-strat-head">' +
+                  `<div class="aw-strat-title"><span class="aw-strat-idx">${esc(s.order != null ? s.order : '')}</span><span>${esc(s.name || '-')}</span><span class="aw-strat-tag">${esc(s.tag || '')}</span></div>` +
+                  `<span class="aw-strat-count" style="color:var(--aw-text-muted)">${esc('本轮 0 只')}</span>` +
+                '</div>' +
+                `<div class="aw-strat-desc">${esc(s.desc || '')}</div>` +
+                `<div class="aw-strat-rule">${esc(s.rule || '')}</div>` +
+              '</div>'
+            ).join('') + '</div>' +
+          '</div>' +
+        '</details>';
+    }
+    stratArea.innerHTML = sHtml;
   }
 
-  /* ---------- 中长期观察表 ---------- */
-  function ltTable(){
-    const lt = SNAP.lt || [];
-    const tb = document.getElementById('ltBody');
-    if(!lt.length){tb.innerHTML='<tr><td colspan="8" class="status-msg">中长期观察：财务数据不足</td></tr>';return;}
-    tb.innerHTML = lt.map(r=>{
-      const mom = cls(r.mom26), dd = cls(r.dd), gr = cls(r.growth);
-      return `<tr>`+
-        `<td>${r.code}</td><td>${r.pos.toFixed(2)}</td>`+
-        `<td class="${mom}">${r.mom26.toFixed(1)}</td>`+
-        `<td class="${dd}">${r.dd.toFixed(1)}</td>`+
-        `<td class="${gr}">${r.growth.toFixed(1)}</td>`+
-        `<td>${r.fin_score.toFixed(2)}</td><td>${r.tag}</td>`+
-        `<td>${r.lt_score.toFixed(3)}</td></tr>`;
-    }).join('');
+  /* ---------- 8) 渲染：Tab 3 中长期（桌面表 + 手机卡片） ---------- */
+  function renderLtTab() {
+    document.getElementById('ltTitle').textContent = t('中长期观察（月线级 · 反向买弱 + 财务成长）');
+    document.getElementById('ltCaption').textContent = t(
+      '实证：60 日持有，反向 Q2/Q3 均收益 +1.7% / 盈亏比 1.5（见 LT_FIN_TECH.md）。低位置 + 深回撤 + 高成长，仅供参考。'
+    );
+
+    const dBox = document.getElementById('ltDesktop');
+    const mBox = document.getElementById('ltMobile');
+    if (!LT_ROWS.length) {
+      const msg = `<div class="aw-empty">${esc('中长期观察：当前财务或本地行情数据不足，暂未生成标的列表。')}</div>`;
+      dBox.innerHTML = msg;
+      mBox.innerHTML = msg;
+      return;
+    }
+
+    const ltSorted = sortList(LT_ROWS, state.ltSortCol, state.ltSortAsc);
+    const ltCols = [
+      ['code', '代码'], ['pos', '位置'], ['mom26', '26周动量%'], ['dd', '回撤%'],
+      ['growth', '营收增速%'], ['fin_score', '财务分'], ['tag', '报告期'], ['lt_score', '观察分'],
+    ];
+
+    const thead = '<thead><tr>' + ltCols.map(([k, lbl]) => {
+      const arw = state.ltSortCol === k ? `<span class="arw">${state.ltSortAsc ? '▲' : '▼'}</span>` : '';
+      return `<th data-ltcol="${k}">${esc(lbl)}${arw}</th>`;
+    }).join('') + '</tr></thead>';
+
+    const tbody = '<tbody>' + ltSorted.map(r => {
+      const clsVal = v => (Number(v) > 0 ? 'up' : (Number(v) < 0 ? 'dn' : 'flat'));
+      return '<tr>' +
+        `<td class="code-cell">${esc(String(r.code || '').padStart(6, '0'))}</td>` +
+        `<td>${fmtNum(r.pos, 2)}</td>` +
+        `<td class="${clsVal(r.mom26)}">${fmtNum(r.mom26, 1, '', true)}</td>` +
+        `<td class="${clsVal(r.dd)}">${fmtNum(r.dd, 1)}</td>` +
+        `<td class="${clsVal(r.growth)}">${fmtNum(r.growth, 1, '', true)}</td>` +
+        `<td>${fmtNum(r.fin_score, 2)}</td>` +
+        `<td>${esc(r.tag || '-')}</td>` +
+        `<td class="att-cell">${fmtNum(r.lt_score, 3)}</td>` +
+      '</tr>';
+    }).join('') + '</tbody>';
+
+    dBox.innerHTML = `<div class="aw-table-wrap" style="max-height:440px"><table class="aw-tbl">${thead}${tbody}</table></div>`;
+
+    // 手机卡片
+    mBox.innerHTML = '<div class="aw-stock-list">' + ltSorted.map(r => {
+      const code = String(r.code || '').padStart(6, '0');
+      return '<article class="aw-stock-card">' +
+        '<div class="aw-sc-top">' +
+          '<div class="aw-sc-id">' +
+            `<div class="aw-sc-name-row"><span class="aw-sc-name" style="font-family:var(--aw-mono)">${esc(code)}</span><span class="aw-sc-pill">${esc('报告期')} ${esc(r.tag || '-')}</span></div>` +
+          '</div>' +
+          `<div class="aw-sc-price-col"><span class="aw-sc-strat">${esc('观察分')} ${fmtNum(r.lt_score, 3)}</span></div>` +
+        '</div>' +
+        '<div class="aw-sc-metrics">' +
+          `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('位置')}</div><div class="aw-sc-mv">${fmtNum(r.pos, 2)}</div></div>` +
+          `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('26周动量')}</div><div class="aw-sc-mv">${fmtNum(r.mom26, 1, '%', true)}</div></div>` +
+          `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('回撤')}</div><div class="aw-sc-mv">${fmtNum(r.dd, 1, '%')}</div></div>` +
+          `<div class="aw-sc-m"><div class="aw-sc-mk">${esc('营收增速')}</div><div class="aw-sc-mv">${fmtNum(r.growth, 1, '%', true)}</div></div>` +
+        '</div>' +
+        `<div class="aw-sc-tags"><span class="aw-sc-pill">${esc('财务分')} ${fmtNum(r.fin_score, 2)}</span></div>` +
+      '</article>';
+    }).join('') + '</div>';
   }
 
-  /* ---------- 工具 ---------- */
-  function fmt(n){ if(n==null) return '—'; return n.toLocaleString('zh-CN'); }
-  function cls(v){ return v>0?'up':(v<0?'down':'flat'); }
-  function sign(n){ return (n>0?'+':'')+n; }
+  /* ---------- 9) 渲染：Tab 4 战报 & 日志 ---------- */
+  function renderLogTab() {
+    document.getElementById('warTitle').textContent = t('当日战报');
+    const warCards = [
+      ['今日观察', fmtInt(TODAY.signals || 0), '当日累计命中'],
+      ['累计处理', fmtInt(TODAY.processed || 0), '全市场检查次数'],
+      ['扫描轮次', fmtInt(TODAY.rounds || 0), `日期 ${TODAY.date || '-'}`],
+      ['累计剔除', fmtInt(TODAY.deleted || 0), `本轮耗时 ${SNAP.elapsed != null ? SNAP.elapsed : '-'}s`],
+    ];
+    document.getElementById('warGrid').innerHTML = warCards.map(([l, v, sub]) =>
+      `<div class="aw-kpi-card"><div class="aw-kpi-label">${esc(l)}</div><div class="aw-kpi-val">${v}</div><div class="aw-kpi-sub">${esc(sub)}</div></div>`
+    ).join('');
 
-  /* ---------- 观察记录渲染（来自 SNAP.rows，50条） ---------- */
-  const RECS = (SNAP.rows || []);
-  function render(){
-    let list=RECS.slice();
-    if(search){ const s=search.trim().toLowerCase(); list=list.filter(q=>
-      String(q.code).includes(s)||String(q.name).toLowerCase().includes(s)||
-      String(q.reason||'').toLowerCase().includes(s)); }
-    if(chgF==='up') list=list.filter(q=>q.change_pct>0);
-    if(chgF==='dn') list=list.filter(q=>q.change_pct<0);
-    list.sort((a,b)=>(b.final||b.score||0)-(a.final||a.score||0));
-    el('rowCount', `${list.length} / ${RECS.length}`);
-    const tb=document.getElementById('quoteBody');
-    if(!list.length){tb.innerHTML='<tr><td colspan="13" class="status-msg">无匹配记录</td></tr>';return;}
-    tb.innerHTML=list.map(q=>{
-      const isUp=q.change_pct>0, isDn=q.change_pct<0;
-      const fin=(q.fin_score!=null)?q.fin_score.toFixed(2):'—';
-      const pv=(q.pred_vol!=null)?q.pred_vol.toFixed(2):'—';
-      return `<tr>`+
-        `<td class="code">${q.code}</td>`+
-        `<td class="name">${q.name}</td>`+
-        `<td class="num">${q.price.toFixed(2)}</td>`+
-        `<td class="num ${isUp?'up':(isDn?'down':'flat')}">${sign(q.change_pct.toFixed(2))}%</td>`+
-        `<td class="num">${q.turnover.toFixed(2)}</td>`+
-        `<td>${q.strategy}</td>`+
-        `<td>${q.shape||'—'}</td>`+
-        `<td class="num">${q.score.toFixed(2)}</td>`+
-        `<td class="num">${(q.cs_score||0).toFixed(2)}</td>`+
-        `<td class="num" style="color:#ffb020;font-weight:700">${(q.final||q.score).toFixed(2)}</td>`+
-        `<td class="num">${pv}</td>`+
-        `<td class="num">${fin}</td>`+
-        `<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${q.reason||'—'}</td></tr>`;
-    }).join('');
+    document.getElementById('logTitle').textContent = t('运行日志');
+    const combinedLogs = [...(SNAP.log || []), ...CLIENT_LOGS].slice(-24);
+    const logArea = document.getElementById('logArea');
+    if (combinedLogs.length) {
+      logArea.innerHTML = '<div class="aw-log">' + combinedLogs.map(x =>
+        `<div><span class="aw-log-t">${esc(x.t || '')}</span>${esc(x.msg || '')}</div>`
+      ).join('') + '</div>';
+    } else {
+      logArea.innerHTML = `<div class="aw-empty">${esc('静态快照未附带服务端运行日志；浏览器实时行情刷新后将在此记录刷新时间。')}</div>`;
+    }
   }
 
-  /* ---------- 实时行情刷新（腾讯接口，覆盖观察记录行情字段） ---------- */
-  const LIVE = {};  // code -> {price, change_pct, turnover, pe, pb, high, low}
-  function marketPrefix(code){
-    const c=String(code);
-    if(/^[569]/.test(c)) return 'sh'+c;
-    if(/^[0123]/.test(c)) return 'sz'+c;
-    if(/^[48]/.test(c)) return 'bj'+c;
-    return 'sh'+c;
+  /* ---------- 10) 全局渲染入口 ---------- */
+  function renderAll() {
+    renderChrome();
+    renderObsTab();
+    renderDetailTab();
+    renderLtTab();
+    renderLogTab();
   }
-  async function refreshLive(){
-    if(!RECS.length) return;
-    const B=10;
-    const all = RECS.map(r=>marketPrefix(r.code));
-    const chunks=[]; for(let i=0;i<all.length;i+=B) chunks.push(all.slice(i,i+B));
-    for(const chunk of chunks){
-      try{
-        const resp = await fetch('https://qt.gtimg.cn/q='+chunk.join(','));
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('#tabList .aw-tab-btn').forEach(btn => {
+      const on = btn.dataset.tab === tab;
+      btn.setAttribute('aria-selected', String(on));
+    });
+    document.querySelectorAll('.aw-tab-panel').forEach(panel => {
+      panel.hidden = panel.id !== 'panel-' + tab;
+    });
+  }
+
+  /* ---------- 11) 实时行情刷新（保持原腾讯接口 qt.gtimg.cn 数据逻辑） ---------- */
+  function marketPrefix(code) {
+    const c = String(code);
+    if (/^[569]/.test(c)) return 'sh' + c;
+    if (/^[0123]/.test(c)) return 'sz' + c;
+    if (/^[48]/.test(c)) return 'bj' + c;
+    return 'sh' + c;
+  }
+
+  function nowTimeStr() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  async function refreshLive(isManual) {
+    if (!RECS.length || state.refreshing) return;
+    if (!isManual && !state.autoRefresh) return;
+    state.refreshing = true;
+    renderChrome();
+    const B = 10;
+    const all = RECS.map(r => marketPrefix(r.code));
+    const chunks = [];
+    for (let i = 0; i < all.length; i += B) chunks.push(all.slice(i, i + B));
+    let updated = 0;
+    for (const chunk of chunks) {
+      try {
+        const resp = await fetch('https://qt.gtimg.cn/q=' + chunk.join(','));
         const buf = await resp.arrayBuffer();
         const text = new TextDecoder('gbk').decode(buf);
-        const lines = text.split(';').filter(l=>l.trim());
-        for(const line of lines){
+        const lines = text.split(';').filter(l => l.trim());
+        for (const line of lines) {
           const m = line.match(/v_(sh|sz|bj\d{5,6})="/);
-          if(!m) continue;
-          const f = line.replace(/^v_[^=]+="?/,'').replace(/";?$/,'').split('~');
-          if(f.length<40) continue;
+          if (!m) continue;
+          const f = line.replace(/^v_[^=]+="?/, '').replace(/";?$/, '').split('~');
+          if (f.length < 40) continue;
           const code = m[1].slice(2);
           LIVE[code] = {
-            price: +f[3]||0, change_pct: +f[32]||0,
-            turnover: +f[38]||0, pe: +f[39]||0,
-            pb: +f[46]||0, high: +f[33]||0, low: +f[34]||0,
-            ts: f[30]||''
+            price: +f[3] || 0,
+            change_pct: +f[32] || 0,
+            turnover: +f[38] || 0,
+            pe: +f[39] || 0,
+            pb: +f[46] || 0,
+            high: +f[33] || 0,
+            low: +f[34] || 0,
+            ts: f[30] || '',
           };
         }
-      }catch(e){ /* 忽略单个批次失败 */ }
+      } catch (e) { /* 忽略单个批次失败 */ }
     }
-    // 用实时行情覆盖观察记录的行情字段
-    for(const r of RECS){ const l=LIVE[r.code]; if(l){
-      r.price=l.price; r.change_pct=l.change_pct; r.turnover=l.turnover;
-    }}
-    render();
+    for (const r of RECS) {
+      const l = LIVE[r.code];
+      if (l && l.price > 0) {
+        r.price = l.price;
+        r.change_pct = l.change_pct;
+        r.turnover = l.turnover;
+        updated += 1;
+      }
+    }
+    state.refreshing = false;
+    if (updated > 0) {
+      state.liveUpdatedAt = nowTimeStr();
+      state.liveUpdatedCount = updated;
+      CLIENT_LOGS.push({ t: state.liveUpdatedAt, msg: `实时行情刷新完成：更新 ${updated} / ${RECS.length} 只标的价格与涨跌幅` });
+      if (CLIENT_LOGS.length > 30) CLIENT_LOGS.shift();
+    } else if (isManual) {
+      CLIENT_LOGS.push({ t: nowTimeStr(), msg: '实时行情刷新未返回新数据（保留快照行情）' });
+      if (CLIENT_LOGS.length > 30) CLIENT_LOGS.shift();
+    }
+    renderChrome();
+    renderObsTab();
+    renderDetailTab();
+    renderLogTab();
   }
 
-  /* ---------- 事件绑定 ---------- */
-  document.getElementById('searchBox').addEventListener('input',e=>{search=e.target.value;render();});
-  document.getElementById('chgFilter').addEventListener('change',e=>{chgF=e.target.value;render();});
-  document.getElementById('sortChg').addEventListener('click',render);
+  /* ---------- 12) 事件绑定 ---------- */
+  // 视图切换
+  document.getElementById('viewModeSeg').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    state.viewMode = btn.dataset.mode;
+    try { window.localStorage.setItem('aw_view_mode', state.viewMode); } catch (err) {}
+    renderChrome();
+  });
 
-  // 更新条数显示
-  el('recCount', RECS.length);
-  el('rowCount', `${RECS.length} / ${RECS.length}`);
+  // 简/繁切换
+  document.getElementById('langSeg').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-lang]');
+    if (!btn) return;
+    const next = btn.dataset.lang;
+    if (next === state.lang) return;
+    state.lang = next;
+    try { window.localStorage.setItem('aw_lang', state.lang); } catch (err) {}
+    renderAll();
+  });
 
+  // 自动刷新开关 & 手动刷新
+  document.getElementById('autoRefreshChk').addEventListener('change', e => {
+    state.autoRefresh = !!e.target.checked;
+    renderChrome();
+  });
+  document.getElementById('refreshNowBtn').addEventListener('click', () => refreshLive(true));
 
-  /* ---------- 启动 ---------- */
-  metrics(); funnel(); strategyCards(); warReport(); logs(); ltTable();
-  // 当前标的区
-  const rows = SNAP.rows || [];
-  if(rows.length){
-    const cur=rows[0];
-    const fac=cur.fac_scores||{};
-    const cn={capital:'资金',daily:'日线',cycle:'周期',theme:'题材',pattern:'形态',ma:'均线'};
-    const chgCls = cur.change_pct>=0?'up':'down';
-    el('curTarget',
-      `<div class="nm">${cur.name} <span class="code">${cur.code}</span></div>`+
-      `<div class="d">价格 <b>${cur.price}</b> · 涨幅 <b class="${chgCls}">${cur.change_pct>=0?'+':''}${cur.change_pct}%</b> · 换手 ${cur.turnover}%</div>`+
-      `<div class="d">类型 ${cur.strategy} · 形态 ${cur.shape}</div>`+
-      `<div class="d">${cur.reason||''}</div>`+
-      `<div class="mini-m">`+
-        `<div class="m"><div class="l">形态强度</div><div class="v">${cur.score.toFixed(2)}</div></div>`+
-        `<div class="m"><div class="l">截面相对位</div><div class="v">${(cur.cs_score||0).toFixed(2)}</div></div>`+
-        `<div class="m"><div class="l">关注度</div><div class="v">${(cur.final||cur.score).toFixed(2)}</div></div>`+
-      `</div>`);
-    // 六维拆解 · 3列网格（资金/周期/形态 + 日线/题材/均线）
-    const order=[['capital','cycle','pattern'],['daily','theme','ma']];
-    const cell=(k)=>{const v=+(fac[k]||0); const tip=cur.fac_notes&&cur.fac_notes[k]||'-';
-      const bar=Math.max(0,Math.min(10,Math.round(v/5*10)));
-      return `<div class="f6-cell"><div class="row">`+
-        `<span class="k">${cn[k]}</span> <span class="v">${v.toFixed(1)}/5</span> `+
-        `<span class="bars">${'█'.repeat(bar)}${'░'.repeat(10-bar)}</span></div>`+
-        `<div class="tip">${tip}</div></div>`;};
-    let html=order.map(row=>`<div class="f6-grid">${row.map(cell).join('')}</div>`).join('');
-    // 截面因子
-    const csMap={low_vol:'低波动',low_rsi:'超买约束',near_ma60:'回踩深度',trend_ok:'长趋势',shrink:'缩量度',mid_mom:'中期动量'};
-    let csH=`<div class="cs-card"><div class="hd">截面因子（同池百分位 · 实测IC +0.0495）</div>`;
-    for(const k in csMap){ const v=cur['cs_'+k]; if(v==null)continue;
-      const bar=Math.round(+v/5*10);
-      csH+=`<div class="cs-row">${csMap[k]} <span class="bars">${'█'.repeat(bar)}${'░'.repeat(10-bar)}</span> <span style="color:#ffb020">${(+v).toFixed(1)}</span></div>`; }
-    csH+='</div>';
-    el('factorBox', html+csH);
-  } else {
-    el('curTarget','<div class="d">本轮无观察对象</div>');
-    el('factorBox','');
+  // Tabs 切换 + 键盘导航
+  const tabList = document.getElementById('tabList');
+  tabList.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-tab]');
+    if (!btn) return;
+    switchTab(btn.dataset.tab);
+  });
+  tabList.addEventListener('keydown', e => {
+    const tabs = Array.from(tabList.querySelectorAll('button[data-tab]'));
+    const idx = tabs.indexOf(document.activeElement);
+    if (idx < 0) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      switchTab(next.dataset.tab);
+    }
+  });
+
+  // 多选策略菜单（桌面 + 手机同步）
+  function bindMultiSelect(btnId, menuId) {
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = menu.hidden;
+      document.querySelectorAll('.aw-ms-menu').forEach(m => { m.hidden = true; });
+      document.querySelectorAll('.aw-ms-btn').forEach(b => b.setAttribute('aria-expanded', 'false'));
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    });
+    menu.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target.closest('[data-clear]')) {
+        state.selectedStrategies.clear();
+        state.mobilePage = 1;
+        renderObsTab();
+      }
+    });
+    menu.addEventListener('change', e => {
+      const inp = e.target.closest('input[data-strat]');
+      if (!inp) return;
+      const key = inp.dataset.strat;
+      if (inp.checked) state.selectedStrategies.add(key);
+      else state.selectedStrategies.delete(key);
+      state.mobilePage = 1;
+      renderObsTab();
+    });
   }
+  bindMultiSelect('dStratBtn', 'dStratMenu');
+  bindMultiSelect('mStratBtn', 'mStratMenu');
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.aw-ms-menu').forEach(m => { m.hidden = true; });
+    document.querySelectorAll('.aw-ms-btn').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  });
 
-  // 渲染观察记录
-  render();
-  // 实时行情：首次刷新 + 每20秒刷新（覆盖观察记录行情字段）
-  refreshLive();
-  setInterval(refreshLive, 20000);
+  // 滑块 / 搜索 / 专业列 / 移动排序（双端状态同步）
+  function onMinChange(val) {
+    state.minAtt = parseFloat(val) || 0;
+    state.mobilePage = 1;
+    renderObsTab();
+  }
+  document.getElementById('dMinRange').addEventListener('input', e => onMinChange(e.target.value));
+  document.getElementById('mMinRange').addEventListener('input', e => onMinChange(e.target.value));
+
+  function onKwChange(val) {
+    state.keyword = val;
+    state.mobilePage = 1;
+    renderObsTab();
+  }
+  document.getElementById('dKwInput').addEventListener('input', e => onKwChange(e.target.value));
+  document.getElementById('mKwInput').addEventListener('input', e => onKwChange(e.target.value));
+
+  document.getElementById('dAllColsChk').addEventListener('change', e => {
+    state.showAllCols = !!e.target.checked;
+    renderObsTab();
+  });
+
+  document.getElementById('mSortSelect').addEventListener('change', e => {
+    state.mobileSort = e.target.value;
+    state.mobilePage = 1;
+    renderObsTab();
+  });
+
+  // 桌面表格列排序 & 行点击进入拆解
+  document.getElementById('dObsTableWrap').addEventListener('click', e => {
+    const th = e.target.closest('th[data-col]');
+    if (th) {
+      const col = th.dataset.col;
+      if (state.sortCol === col) state.sortAsc = !state.sortAsc;
+      else { state.sortCol = col; state.sortAsc = false; }
+      renderObsTab();
+      return;
+    }
+    const tr = e.target.closest('tr[data-code]');
+    if (tr && tr.dataset.code) {
+      state.detailCode = tr.dataset.code;
+      renderDetailTab();
+      switchTab('detail');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  // 手机卡片分页 & 卡片点击进入拆解
+  document.getElementById('mObsCards').addEventListener('click', e => {
+    if (e.target.closest('#mPrevBtn')) {
+      state.mobilePage = Math.max(1, state.mobilePage - 1);
+      renderObsTab();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (e.target.closest('#mNextBtn')) {
+      state.mobilePage += 1;
+      renderObsTab();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const card = e.target.closest('.aw-stock-card[data-code]');
+    if (card && card.dataset.code) {
+      state.detailCode = card.dataset.code;
+      renderDetailTab();
+      switchTab('detail');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  // 拆解页标的切换
+  document.getElementById('detailTargetArea').addEventListener('change', e => {
+    const sel = e.target.closest('#detailTargetSel');
+    if (!sel) return;
+    state.detailCode = sel.value;
+    renderDetailTab();
+  });
+
+  // 中长期桌面表排序
+  document.getElementById('ltDesktop').addEventListener('click', e => {
+    const th = e.target.closest('th[data-ltcol]');
+    if (!th) return;
+    const col = th.dataset.ltcol;
+    if (state.ltSortCol === col) state.ltSortAsc = !state.ltSortAsc;
+    else { state.ltSortCol = col; state.ltSortAsc = false; }
+    renderLtTab();
+  });
+
+  /* ---------- 13) 启动 ---------- */
+  renderAll();
+  refreshLive(false);
+  setInterval(() => refreshLive(false), 20000);
 })();
 </script>
 </body>
