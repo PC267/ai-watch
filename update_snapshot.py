@@ -81,6 +81,24 @@ def write_snapshot(payload: dict) -> None:
     print(f"已写入 {SNAP_JS} ({os.path.getsize(SNAP_JS)} bytes)")
 
 
+def _worktree_dirty() -> list[str]:
+    """工作区里除 docs/snapshot.js 之外的未提交改动。
+
+    `git pull --rebase` 要求整个工作区干净，只要别处有改动就 exit 128，
+    把 snapshot 推送永久卡死（2026-12-14 事故：web/app.py 有未提交改动，
+    Pages 停在 12-11 的数据上）。这里单独检查，脏就跳过 rebase 只 push。
+    """
+    out = subprocess.run(["git", "status", "--porcelain"], cwd=BASE,
+                         capture_output=True, text=True).stdout
+    dirty: list[str] = []
+    for line in out.splitlines():
+        path = line[3:].strip()
+        if not path or path == SNAP_JS or path == "docs/snapshot.js":
+            continue
+        dirty.append(line)
+    return dirty
+
+
 def git_push(commit_msg: str) -> bool:
     try:
         subprocess.run(["git", "add", SNAP_JS], cwd=BASE, check=True, capture_output=True)
@@ -91,9 +109,27 @@ def git_push(commit_msg: str) -> bool:
             print("docs/snapshot.js 无变化，跳过提交")
             return True
         subprocess.run(["git", "commit", "-q", "-m", commit_msg], cwd=BASE, check=True)
-        subprocess.run(["git", "pull", "--rebase", "origin", "main"], cwd=BASE, check=True,
-                       capture_output=True)
-        subprocess.run(["git", "push", "origin", "main"], cwd=BASE, check=True, capture_output=True)
+
+        # 工作区脏（snapshot.js 以外还有改动）时跳过 rebase，避免 exit 128 卡死推送
+        dirty = _worktree_dirty()
+        if dirty:
+            print(f"工作区有 {len(dirty)} 处其他未提交改动，跳过 rebase 直接推送：")
+            for d in dirty[:5]:
+                print(f"  {d}")
+            if len(dirty) > 5:
+                print(f"  ... 另 {len(dirty) - 5} 处")
+        else:
+            r = subprocess.run(["git", "pull", "--rebase", "origin", "main"], cwd=BASE,
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                print(f"git pull --rebase 失败（继续尝试 push）: {r.stderr.strip()}",
+                      file=sys.stderr)
+
+        r = subprocess.run(["git", "push", "origin", "main"], cwd=BASE,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"git push 失败: {r.stderr.strip()}", file=sys.stderr)
+            return False
         print("已提交并推送 GitHub Pages")
         return True
     except subprocess.CalledProcessError as e:
