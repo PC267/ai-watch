@@ -418,17 +418,21 @@ def push_wechat(webhook: str, rows: list[dict],
 
 
 def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
-    """推送筛选（按 bt_zero_pattern.py 回测结论调整）。
+    """推送筛选：两组标准完全分开执行。
 
-    回测结论（300只×800日，19.6万条）：
-      - 0/1/0 纯截面组：1日胜率 50.2% / 5日 51.5% / 5日超额 +0.54%，t=11.34 显著
-      - 形态命中组：1日胜率 46.7% / 5日超额 -2.47%（负 alpha，不优推）
-      - 0/1/0 组分状态：bull 50.4% / range 46.1%（弱） / bear 51.0%（强）
+    分组与标准：
+      1. 「截面優選」组（strategy_id=cross_sec）
+         - 不受任何门槛限制，全量推送
+         - 排序置顶（它本就没有形态，不该被形态强度卡住）
+      2. 「形态命中」组（其余所有策略）
+         - 三门槛同时满足才推：
+             关注度(final)  >= MIN_PUSH_SCORE (3.0)
+             形态强度(score) >  MIN_SHAPE_SCORE (3.0)
+             截面相对位(cs_score) > MIN_CS_SCORE (3.0)
+         - 注意形态与截面是严格大于，关注度是大于等于
 
-    调整：
-      1. 0/1/0 组（strategy_id=cross_sec）优先推送，排序置顶
-      2. 0/1/0 组不要求形态强度 score（它本就是无形态），只要求截面分
-      3. 震荡市 range 时 0/1/0 组降权：提高截面门槛、排序后置
+    两组各自走独立去重（PUSH_DEDUP_MIN 分钟内不重复推），最后合并成一条飞书消息，
+    标题按是否含截面優選区分。
     """
     n = cfg.get("notify", {})
     # 门槛优先 .env（MIN_PUSH_SCORE 等），缺失回退 config.yaml
@@ -451,7 +455,7 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     # ---- 分流：截面優選不受门槛限制（全量），其余形态走三门槛 ----
     #            两组最终都推飞书
     def _pass_form(r):
-        """形态命中组的三门槛"""
+        """形态命中组的三门槛：关注度>=3.0 且 形态>3.0 且 截面>3.0"""
         final = r.get("final", r.get("score", 0))
         shape = r.get("score", 0)
         cs = r.get("cs_score", 0)
@@ -459,6 +463,19 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
 
     cs_picked = [r for r in rows if _is_cs(r)]            # 截面優選：全量，不筛
     form_picked = [r for r in rows if not _is_cs(r) and _pass_form(r)]
+
+    # 诊断：形态组被门槛淘汰的数量与原因（写进日志便于核对标准是否生效）
+    _form_all = [r for r in rows if not _is_cs(r)]
+    if _form_all:
+        _f_ok = sum(1 for r in _form_all
+                    if r.get("final", r.get("score", 0)) >= min_final)
+        _s_ok = sum(1 for r in _form_all if r.get("score", 0) > min_shape)
+        _c_ok = sum(1 for r in _form_all if r.get("cs_score", 0) > min_cs)
+        log(f"形态组门槛：共 {len(_form_all)} 条 → "
+            f"关注度≥{min_final:g} 过 {_f_ok} 条 / "
+            f"形态>{min_shape:g} 过 {_s_ok} 条 / "
+            f"截面>{min_cs:g} 过 {_c_ok} 条 → "
+            f"三者同时满足 {len(form_picked)} 条")
 
     if not cs_picked and not form_picked:
         return {"sent": 0, "feishu": False, "wechat": False}

@@ -227,11 +227,11 @@ notify:
   #   min_push_score : 关注度(final) >= 该值
   #   min_shape_score: 形态强度(score) > 该值
   #   min_cs_score   : 截面相对位(cs_score) > 该值
-  # 注意：「截面優選」组不受这三条门槛限制，全量推送，且只推微信。
+  # 注意：「截面優選」组不受这三条门槛限制，全量推送；两组均推飞书。
   # 注：以下三项及 push_dedup_min 的**主配置在 .env**（MIN_PUSH_SCORE 等），
   #     这里保留为未配置 .env 时的回退默认值。
   min_push_score: 3.0
-  min_shape_score: 2.2
+  min_shape_score: 3.0
   min_cs_score: 3.0
   push_dedup_min: 30              # 同一标的 N 分钟内不重复推送
 
