@@ -82,20 +82,26 @@ def write_snapshot(payload: dict) -> None:
 
 
 def _worktree_dirty() -> list[str]:
-    """工作区里除 docs/snapshot.js 之外的未提交改动。
+    """工作区里除 docs/snapshot.js 之外的未提交改动（只看未暂存部分）。
 
-    `git pull --rebase` 要求整个工作区干净，只要别处有改动就 exit 128，
+    `git pull --rebase` 要求工作区干净，只要别处有未提交改动就 exit 128，
     把 snapshot 推送永久卡死（2026-12-14 事故：web/app.py 有未提交改动，
     Pages 停在 12-11 的数据上）。这里单独检查，脏就跳过 rebase 只 push。
+
+    注意只看未暂存改动：porcelain 第 2 列为空的是已暂存（会随 commit 一起走），
+    不再阻塞 rebase。无路径的整行状态（如 `?? dir/`）也要认作脏。
     """
     out = subprocess.run(["git", "status", "--porcelain"], cwd=BASE,
                          capture_output=True, text=True).stdout
     dirty: list[str] = []
     for line in out.splitlines():
-        path = line[3:].strip()
-        if not path or path == SNAP_JS or path == "docs/snapshot.js":
+        if not line.strip():
             continue
-        dirty.append(line)
+        staged, unstaged, path = line[:1], line[1:2], line[3:].strip()
+        if path == SNAP_JS or path == "docs/snapshot.js":
+            continue
+        if staged == "??" or unstaged.strip():
+            dirty.append(line)
     return dirty
 
 
@@ -110,28 +116,47 @@ def git_push(commit_msg: str) -> bool:
             return True
         subprocess.run(["git", "commit", "-q", "-m", commit_msg], cwd=BASE, check=True)
 
-        # 工作区脏（snapshot.js 以外还有改动）时跳过 rebase，避免 exit 128 卡死推送
+        # git pull --rebase 要求工作区干净，别处有未提交改动就 exit 128，
+        # 会把 snapshot 推送永久卡死。这里先 stash 走，rebase+push 完再 pop 还原。
         dirty = _worktree_dirty()
+        stashed = False
         if dirty:
-            print(f"工作区有 {len(dirty)} 处其他未提交改动，跳过 rebase 直接推送：")
+            print(f"工作区有 {len(dirty)} 处其他未提交改动，临时 stash 后继续：")
             for d in dirty[:5]:
                 print(f"  {d}")
             if len(dirty) > 5:
                 print(f"  ... 另 {len(dirty) - 5} 处")
-        else:
+            r = subprocess.run(["git", "stash", "push", "-u", "-m", "aw-snapshot-autostash"],
+                               cwd=BASE, capture_output=True, text=True)
+            if r.returncode == 0:
+                stashed = True
+            else:
+                print(f"git stash 失败: {r.stderr.strip()}", file=sys.stderr)
+
+        try:
             r = subprocess.run(["git", "pull", "--rebase", "origin", "main"], cwd=BASE,
                                capture_output=True, text=True)
             if r.returncode != 0:
                 print(f"git pull --rebase 失败（继续尝试 push）: {r.stderr.strip()}",
                       file=sys.stderr)
 
-        r = subprocess.run(["git", "push", "origin", "main"], cwd=BASE,
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            print(f"git push 失败: {r.stderr.strip()}", file=sys.stderr)
-            return False
-        print("已提交并推送 GitHub Pages")
-        return True
+            r = subprocess.run(["git", "push", "origin", "main"], cwd=BASE,
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                print(f"git push 失败: {r.stderr.strip()}", file=sys.stderr)
+                return False
+            print("已提交并推送 GitHub Pages")
+            return True
+        finally:
+            # 无论成败都要把临时 stash 还原，否则用户的改动会失踪
+            if stashed:
+                r = subprocess.run(["git", "stash", "pop"], cwd=BASE,
+                                   capture_output=True, text=True)
+                if r.returncode == 0:
+                    print("已还原临时 stash 的工作区改动")
+                else:
+                    print(f"git stash pop 失败，改动仍在 stash 中: {r.stderr.strip()}",
+                          file=sys.stderr)
     except subprocess.CalledProcessError as e:
         print(f"git 操作失败: {e}", file=sys.stderr)
         return False
