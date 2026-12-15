@@ -223,16 +223,18 @@ notify:
   # 可选兜底 webhook（留空则不用）
   feishu_webhook: ""
   wechat_webhook: ""
-  # 推送门槛（仅对「形态命中组」生效，三者都满足才推）：
-  #   min_push_score : 关注度(final) >= 该值
-  #   min_shape_score: 形态强度(score) > 该值
-  #   min_cs_score   : 截面相对位(cs_score) > 该值
-  # 注意：「截面優選」组不受这三条门槛限制，全量推送；两组均推飞书。
-  # 注：以下三项及 push_dedup_min 的**主配置在 .env**（MIN_PUSH_SCORE 等），
+  # 推送门槛：
+  #   min_pred_vol   : 预期振幅(pred_vol) < 该值 —— 两组都要满足（低波动优先）
+  #   min_push_score : 关注度(final) >= 该值 —— 仅形态命中组
+  #   min_shape_score: 形态强度(score) > 该值 —— 仅形态命中组
+  #   min_cs_score   : 截面相对位(cs_score) > 该值 —— 仅形态命中组
+  # 注意：「截面優選」组不受三条打分门槛限制，只要求振幅<3.0；两组均推飞书。
+  # 注：以下四项及 push_dedup_min 的**主配置在 .env**（MIN_PUSH_SCORE 等），
   #     这里保留为未配置 .env 时的回退默认值。
-  min_push_score: 3.0
-  min_shape_score: 3.0
-  min_cs_score: 3.0
+  min_pred_vol: 3.0
+  min_push_score: 3.5
+  min_shape_score: 2.5
+  min_cs_score: 2.5
   push_dedup_min: 30              # 同一标的 N 分钟内不重复推送
 
 # ---------- 展示 ----------

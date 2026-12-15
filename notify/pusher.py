@@ -116,7 +116,8 @@ def _fmt_text(rows: list[dict], title: str = "AI盯盘信号") -> str:
         tip = fac.get("capital") or fac.get("pattern") or ""
         lines.append(
             f"- {r.get('code','')} {r.get('name','')} | {sign}{chg:.2f}% "
-            f"| {r.get('strategy','')} | 评分{r.get('score',0):.1f}/5 | {r.get('reason','')}"
+            f"| {r.get('strategy','')} | 评分{r.get('score',0):.1f}/5 "
+            f"| 预期振幅{r.get('pred_vol',0):.2f}% | {r.get('reason','')}"
         )
     return "\n".join(lines)
 
@@ -198,6 +199,7 @@ def push_feishu_api(rows: list[dict], open_id: str | None = None,
             f" | {r.get('strategy','')}"
             f"\n   关注{r.get('final', r.get('score',0)):.2f}"
             f" 形态{r.get('score',0):.2f} 截面{r.get('cs_score',0):.2f}"
+            f" 预期振幅{r.get('pred_vol',0):.2f}%"
             f" | 实测IC {_ri} ICIR {_rc}"
             f" | {reason}"
         )
@@ -417,19 +419,27 @@ def push_wechat(webhook: str, rows: list[dict],
         return False
 
 
-def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
-    """推送筛选：两组标准完全分开执行。
+def push_all(cfg: dict, rows: list[dict], log=print,
+             gate: float | None = None) -> dict:
+    """推送筛选：两组标准完全分开执行，且都要求预期振幅 < 3.0。
 
     分组与标准：
+      0. 两组共同前提
+         - 预期振幅 pred_vol < MIN_PRED_VOL (3.0)：只推低波动标的
       1. 「截面優選」组（strategy_id=cross_sec）
-         - 不受任何门槛限制，全量推送
+         - 只要求振幅 < 3.0，三条打分门槛全不设限
          - 排序置顶（它本就没有形态，不该被形态强度卡住）
       2. 「形态命中」组（其余所有策略）
-         - 三门槛同时满足才推：
-             关注度(final)  >= MIN_PUSH_SCORE (3.0)
-             形态强度(score) >  MIN_SHAPE_SCORE (3.0)
-             截面相对位(cs_score) > MIN_CS_SCORE (3.0)
+         - 四门槛同时满足才推：
+             关注度(final)  >= MIN_PUSH_SCORE (3.5) × gate
+             形态强度(score) >  MIN_SHAPE_SCORE (2.5)
+             截面相对位(cs_score) > MIN_CS_SCORE (2.5)
+             预期振幅(pred_vol) <  MIN_PRED_VOL (3.0)
          - 注意形态与截面是严格大于，关注度是大于等于
+         - 关注度门槛按市场闸门 gate 缩放：final 本身就乘了 gate（bear 0.82 /
+           weak 0.92 / range 1.0 / bull 1.10），不缩放的话 bear 市永远达不到
+           3.5（实测 5 天 654 条形态记录里最高 3.53，且 bear 市最高只有 2.93）。
+           gate 缺省时按 1.0 处理（等价于不做缩放）。
 
     两组各自走独立去重（PUSH_DEDUP_MIN 分钟内不重复推），最后合并成一条飞书消息，
     标题按是否含截面優選区分。
@@ -442,6 +452,8 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     min_shape = min_shape if min_shape is not None else n.get("min_shape_score", 0)
     min_cs = (_to_float(_env("MIN_CS_SCORE")) if _env("MIN_CS_SCORE") else None)
     min_cs = min_cs if min_cs is not None else n.get("min_cs_score", 0)
+    min_vol = (_to_float(_env("MIN_PRED_VOL")) if _env("MIN_PRED_VOL") else None)
+    min_vol = min_vol if min_vol is not None else n.get("min_pred_vol", 0)
     dedup_min = (_to_float(_env("PUSH_DEDUP_MIN")) if _env("PUSH_DEDUP_MIN") else None)
     dedup_min = int(dedup_min) if dedup_min is not None else n.get("push_dedup_min", 30)
     # 推送目标优先取 .env（FEISHU_CHAT_ID / FEISHU_OPEN_ID / WECHAT_TARGET）
@@ -449,33 +461,57 @@ def push_all(cfg: dict, rows: list[dict], log=print) -> dict:
     chat_id_cfg = FEISHU_CHAT_ID or n.get("feishu_chat_id", "")
     wechat_target_cfg = WECHAT_TARGET or n.get("wechat_target", "")
 
+    # ---- gate 归一化：final 已乘过 gate，门槛也要乘同样的 gate ----
+    # 调用方没传时按 regime 字符串反推（行内带 regime，gate 固定四档）
+    _GATES = {"bull": 1.10, "range": 1.00, "weak": 0.92, "bear": 0.82}
+    if gate is None:
+        _rg = next((r.get("regime") for r in rows if r.get("regime")), "")
+        gate = _GATES.get(_rg, 1.0)
+    try:
+        gate = float(gate)
+    except Exception:
+        gate = 1.0
+    min_final_eff = min_final * gate
+
     def _is_cs(r):
         return r.get("strategy_id") == "cross_sec"
 
-    # ---- 分流：截面優選不受门槛限制（全量），其余形态走三门槛 ----
-    #            两组最终都推飞书
+    def _low_vol(r):
+        """预期振幅门槛（两组共同前提）。pred_vol 缺失按通过处理。"""
+        pv = r.get("pred_vol")
+        if pv is None:
+            return True
+        return float(pv) < min_vol
+
     def _pass_form(r):
-        """形态命中组的三门槛：关注度>=3.0 且 形态>3.0 且 截面>3.0"""
+        """形态命中组四门槛：关注>=3.5×gate 且 形态>2.5 且 截面>2.5 且 振幅<3.0"""
         final = r.get("final", r.get("score", 0))
         shape = r.get("score", 0)
         cs = r.get("cs_score", 0)
-        return final >= min_final and shape > min_shape and cs > min_cs
+        return (final >= min_final_eff and shape > min_shape and cs > min_cs
+                and _low_vol(r))
 
-    cs_picked = [r for r in rows if _is_cs(r)]            # 截面優選：全量，不筛
+    cs_picked = [r for r in rows if _is_cs(r) and _low_vol(r)]   # 只需振幅<3.0
     form_picked = [r for r in rows if not _is_cs(r) and _pass_form(r)]
 
-    # 诊断：形态组被门槛淘汰的数量与原因（写进日志便于核对标准是否生效）
+    # 诊断：两组门槛各自淘汰了多少，写日志便于核对标准是否生效
+    _cs_all = [r for r in rows if _is_cs(r)]
+    if _cs_all:
+        log(f"截面優選门槛：共 {len(_cs_all)} 条 → "
+            f"振幅<{min_vol:g} 过 {len(cs_picked)} 条")
     _form_all = [r for r in rows if not _is_cs(r)]
     if _form_all:
         _f_ok = sum(1 for r in _form_all
-                    if r.get("final", r.get("score", 0)) >= min_final)
+                    if r.get("final", r.get("score", 0)) >= min_final_eff)
         _s_ok = sum(1 for r in _form_all if r.get("score", 0) > min_shape)
         _c_ok = sum(1 for r in _form_all if r.get("cs_score", 0) > min_cs)
-        log(f"形态组门槛：共 {len(_form_all)} 条 → "
-            f"关注度≥{min_final:g} 过 {_f_ok} 条 / "
+        _v_ok = sum(1 for r in _form_all if _low_vol(r))
+        log(f"形态组门槛(gate={gate:g})：共 {len(_form_all)} 条 → "
+            f"关注度≥{min_final_eff:g} 过 {_f_ok} 条 / "
             f"形态>{min_shape:g} 过 {_s_ok} 条 / "
-            f"截面>{min_cs:g} 过 {_c_ok} 条 → "
-            f"三者同时满足 {len(form_picked)} 条")
+            f"截面>{min_cs:g} 过 {_c_ok} 条 / "
+            f"振幅<{min_vol:g} 过 {_v_ok} 条 → "
+            f"四者同时满足 {len(form_picked)} 条")
 
     if not cs_picked and not form_picked:
         return {"sent": 0, "feishu": False, "wechat": False}

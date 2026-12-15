@@ -269,9 +269,11 @@ def scan(limit: int | None = None) -> dict:
     except Exception as e:
         RUNLOG.add(f"观察记录归档异常：{e}", "error")
 
-    # 推送
+    # 推送（gate 显式传入：final 已乘 gate，关注度门槛需同比例缩放）
     try:
-        push_all(CFG, res["rows"], log=lambda m: RUNLOG.add(m, "push"))
+        _gate = ((res.get("stats") or {}).get("regime") or {}).get("gate")
+        push_all(CFG, res["rows"], log=lambda m: RUNLOG.add(m, "push"),
+                 gate=_gate)
     except Exception as e:
         RUNLOG.add(f"推送异常：{e}", "error")
 
