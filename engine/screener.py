@@ -531,13 +531,17 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
 
     kept = []
     # ---- 两段式均线过滤（仅作用于截面優選组 hit_count==0）----
-    # 参数从 .env 读取（MA_FILTER_ENABLED / MA_STRONG_MONTHS / MA5_BAND /
-    # MA10_BAND / MA_PRED_VOL_STRONG），缺失回退 config.yaml，再缺失用内置默认。
-    # 回测结论（800只×11年）：
-    #   强势月(2/4/10) +MA5剔[-2,+2] + 振幅<3.5 → T+5 +3.59% 胜率78%
-    #   其他月        +MA5&MA10双剔[-2,+2]     → T+5 +0.41% 胜率53%
-    # 两段式均线过滤开关与参数：全部从 .env 读取（MA_FILTER_ENABLED 等），
-    # 缺失回退 config.yaml，再缺失用内置默认。默认关闭，需在 .env 显式启用。
+    # 参数全部从 .env 读取：
+    #   MA_FILTER_ENABLED  两段式过滤开关
+    #   MA_STRONG_MONTHS   强势月（默认 2,4,10）
+    #   MA5_BAND / MA10_BAND  均线距离带宽（%）
+    #   MIN_PRED_VOL       预期振幅上限（与推送层同一个 key，强势月分支用）
+    # 缺失时回退 config.yaml，再缺失用内置默认。
+    # 回测结论（800只×11年，修正版 pred_vol 口径）：
+    #   强势月 MA5剔±2% → T+5 1.070%；叠加振幅门槛后 0.894%（收益降）
+    #   其他月 MA5&MA10 双剔±2% → 生产当前口径 T+5 0.604%
+    # 说明：振幅门槛在修正口径下对收益无增益（实测降收益），
+    #       是否启用完全由 .env 的 MIN_PRED_VOL 决定（99 = 等效关闭）。
     ma_enabled = _env_bool("MA_FILTER_ENABLED", default=False)
     if ma_enabled:
         _n = cfg.get("ma_filter", {}) or {}
@@ -548,6 +552,11 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
             _strong = {2, 4, 10}
         _m5 = float(_env("MA5_BAND") or _n.get("ma5_band", 2.0))
         _m10 = float(_env("MA10_BAND") or _n.get("ma10_band", 2.0))
+        # 强势月振幅上限：与推送层共用 .env 的 MIN_PRED_VOL（未配置时 3.0，与推送层兜底一致）
+        try:
+            _pv = float(_env("MIN_PRED_VOL") or 3.0)
+        except Exception:
+            _pv = 3.0
         _month = datetime.now().month
 
     for r in rows:
@@ -562,8 +571,11 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
             if _p5 and _p10:
                 p_ma5 = (r.get("price", 0) / _p5 - 1) * 100 if _p5 > 0 else 999
                 p_ma10 = (r.get("price", 0) / _p10 - 1) * 100 if _p10 > 0 else 999
-                if _month in _strong:                     # 强势月：MA5剔（不再加振幅门槛）
+                if _month in _strong:                     # 强势月：MA5剔 + 振幅门槛
                     if -_m5 <= p_ma5 <= _m5:
+                        continue
+                    _v = r.get("pred_vol")
+                    if _v is not None and float(_v) >= _pv:
                         continue
                 else:                                     # 其他月：MA5&MA10 双剔
                     if -_m5 <= p_ma5 <= _m5 or -_m10 <= p_ma10 <= _m10:
