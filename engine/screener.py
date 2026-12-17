@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import time
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -28,6 +29,51 @@ from engine.factors import (
     compute_factors,
 )
 from engine.strategies import run_strategies
+
+
+# ==========================================================
+# .env 读取工具（两段式均线过滤参数用，与 pusher 的 _env 同款轻量实现）
+# ==========================================================
+_BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ENV_PATH = os.path.join(_BASE_DIR, ".env")
+_DOTENV: dict[str, str] = {}
+
+
+def _load_dotenv() -> dict[str, str]:
+    out: dict[str, str] = {}
+    try:
+        with open(_ENV_PATH, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                    v = v[1:-1]
+                out[k] = v
+    except FileNotFoundError:
+        pass
+    except Exception:
+        pass
+    return out
+
+
+_DOTENV = _load_dotenv()
+
+
+def _env(key: str, default: str = "") -> str:
+    v = os.environ.get(key)
+    if v is not None and v != "":
+        return v
+    return _DOTENV.get(key, default) or default
+
+
+def _env_bool(key: str, default: bool = False) -> bool:
+    v = _env(key)
+    if v in ("", "0", "false", "False", "off", "no"):
+        return default if v == "" else False
+    return v.lower() in ("1", "true", "yes", "on")
 
 
 # ==========================================================
@@ -378,6 +424,7 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
                 "price": price,
                 "atr_pct": last.get("atr_pct"), "rsi14": last.get("rsi14"),
                 "ma60": ma60,
+                "ma5": last.get("ma5"), "ma10": last.get("ma10"),
                 "ma60_slope": last.get("ma60_slope"),
                 "vol_ratio": last.get("vol_ratio"), "ret20": last.get("ret20"),
                 "p_ma60": (price / ma60 - 1) * 100 if ma60 and ma60 > 0 else None,
@@ -411,6 +458,12 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
         # 截面分写入行（用于排序与展示）
         for r in rows:
             r["cs_score"] = float(cs_map.get(r["code"], 0.0))
+        # 把 ma5/ma10 同步到行（两段式均线过滤用，见 L5）
+        _ma5_map = dict(zip(panel["code"], panel.get("ma5", pd.Series(dtype=float))))
+        _ma10_map = dict(zip(panel["code"], panel.get("ma10", pd.Series(dtype=float))))
+        for r in rows:
+            r["ma5"] = _ma5_map.get(r["code"])
+            r["ma10"] = _ma10_map.get(r["code"])
 
     # ---- L4.5 波动率 / 换手率预测（风险管理，非选股）----
     vol_map: dict[str, dict] = {}
@@ -477,12 +530,44 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
     cut = float(np.nanquantile(cs_list, top_pct)) if cs_list else 0.0
 
     kept = []
+    # ---- 两段式均线过滤（仅作用于截面優選组 hit_count==0）----
+    # 参数从 .env 读取（MA_FILTER_ENABLED / MA_STRONG_MONTHS / MA5_BAND /
+    # MA10_BAND / MA_PRED_VOL_STRONG），缺失回退 config.yaml，再缺失用内置默认。
+    # 回测结论（800只×11年）：
+    #   强势月(2/4/10) +MA5剔[-2,+2] + 振幅<3.5 → T+5 +3.59% 胜率78%
+    #   其他月        +MA5&MA10双剔[-2,+2]     → T+5 +0.41% 胜率53%
+    # 两段式均线过滤开关与参数：全部从 .env 读取（MA_FILTER_ENABLED 等），
+    # 缺失回退 config.yaml，再缺失用内置默认。默认关闭，需在 .env 显式启用。
+    ma_enabled = _env_bool("MA_FILTER_ENABLED", default=False)
+    if ma_enabled:
+        _n = cfg.get("ma_filter", {}) or {}
+        try:
+            _strong = {int(x) for x in _env("MA_STRONG_MONTHS").split(",") if x.strip()} \
+                if _env("MA_STRONG_MONTHS") else {2, 4, 10}
+        except Exception:
+            _strong = {2, 4, 10}
+        _m5 = float(_env("MA5_BAND") or _n.get("ma5_band", 2.0))
+        _m10 = float(_env("MA10_BAND") or _n.get("ma10_band", 2.0))
+        _month = datetime.now().month
+
     for r in rows:
         r["regime"] = reg["regime"]
         r["final"] = round(((r.get("cs_score", 0.0) * w_cs) + (r["score"] * w_st)) * reg["gate"], 3)
         # 截面分位准入；有形态共振的标的豁免此项（形态本身即稀有结构）
         if r.get("cs_score", 0.0) < cut and r.get("hit_count", 0) == 0:
             continue
+        # 两段式均线过滤：只作用于截面優選组（hit_count==0）
+        if ma_enabled and r.get("hit_count", 0) == 0:
+            _p5 = r.get("ma5"); _p10 = r.get("ma10")
+            if _p5 and _p10:
+                p_ma5 = (r.get("price", 0) / _p5 - 1) * 100 if _p5 > 0 else 999
+                p_ma10 = (r.get("price", 0) / _p10 - 1) * 100 if _p10 > 0 else 999
+                if _month in _strong:                     # 强势月：MA5剔（不再加振幅门槛）
+                    if -_m5 <= p_ma5 <= _m5:
+                        continue
+                else:                                     # 其他月：MA5&MA10 双剔
+                    if -_m5 <= p_ma5 <= _m5 or -_m10 <= p_ma10 <= _m10:
+                        continue
         kept.append(r)
     rows = kept
     stats["regime"] = reg

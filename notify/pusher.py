@@ -445,18 +445,15 @@ def push_all(cfg: dict, rows: list[dict], log=print,
     标题按是否含截面優選区分。
     """
     n = cfg.get("notify", {})
-    # 门槛优先 .env（MIN_PUSH_SCORE 等），缺失回退 config.yaml
-    min_final = (_to_float(_env("MIN_PUSH_SCORE")) if _env("MIN_PUSH_SCORE") else None)
-    min_final = min_final if min_final is not None else n.get("min_push_score", 0)
-    min_shape = (_to_float(_env("MIN_SHAPE_SCORE")) if _env("MIN_SHAPE_SCORE") else None)
-    min_shape = min_shape if min_shape is not None else n.get("min_shape_score", 0)
-    min_cs = (_to_float(_env("MIN_CS_SCORE")) if _env("MIN_CS_SCORE") else None)
-    min_cs = min_cs if min_cs is not None else n.get("min_cs_score", 0)
-    min_vol = (_to_float(_env("MIN_PRED_VOL")) if _env("MIN_PRED_VOL") else None)
-    min_vol = min_vol if min_vol is not None else n.get("min_pred_vol", 0)
-    dedup_min = (_to_float(_env("PUSH_DEDUP_MIN")) if _env("PUSH_DEDUP_MIN") else None)
-    dedup_min = int(dedup_min) if dedup_min is not None else n.get("push_dedup_min", 30)
-    # 推送目标优先取 .env（FEISHU_CHAT_ID / FEISHU_OPEN_ID / WECHAT_TARGET）
+    # 推送门槛**一律从 .env 读取**（单一数据源）。
+    # .env 缺失时用代码内置默认值兜底，不再依赖 config.yaml（避免两份配置漂移）。
+    min_final = _to_float(_env("MIN_PUSH_SCORE")) if _env("MIN_PUSH_SCORE") else 3.0
+    min_shape = _to_float(_env("MIN_SHAPE_SCORE")) if _env("MIN_SHAPE_SCORE") else 2.5
+    min_cs = _to_float(_env("MIN_CS_SCORE")) if _env("MIN_CS_SCORE") else 2.5
+    min_vol = _to_float(_env("MIN_PRED_VOL")) if _env("MIN_PRED_VOL") else 3.0
+    dedup_min = int(_to_float(_env("PUSH_DEDUP_MIN"))) if _env("PUSH_DEDUP_MIN") else 30
+    # 推送目标：.env 的 FEISHU_CHAT_ID / FEISHU_OPEN_ID / WECHAT_TARGET 优先，
+    # 其次才回退 config.yaml（接收者 ID 不是打分门槛，允许从配置补）
     open_id = FEISHU_OPEN_ID or n.get("feishu_open_id", "")
     chat_id_cfg = FEISHU_CHAT_ID or n.get("feishu_chat_id", "")
     wechat_target_cfg = WECHAT_TARGET or n.get("wechat_target", "")
