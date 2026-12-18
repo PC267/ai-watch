@@ -77,6 +77,59 @@ def _env_bool(key: str, default: bool = False) -> bool:
 
 
 # ==========================================================
+# 策略参数：.env 覆盖 config.yaml
+# ==========================================================
+# .env 里按 <SID>_<PARAM>=<value> 覆盖对应策略参数（只覆盖 config 里已有的 key，
+# 避免误写入不存在的字段）。例：
+#   SHRINK_PULLBACK_PULLBACK_MAX=12.0 → shrink_pullback.pullback_max
+# 回测（494只×11年，T+1开盘买）选出的最优参数，见 results/strat_param_grid.json。
+_ENV_PARAM_PREFIX = {
+    # .env 键名 = 策略全名_参数名（大写），与已有 SHRINK_PULLBACK_IC 同风格
+    "shrink_pullback": ("SHRINK_PULLBACK_", ("vol_ratio_20d_max", "pullback_min",
+                                             "pullback_max", "atr_max",
+                                             "min_ma20_slope")),
+    "ma_squeeze": ("MA_SQUEEZE_", ("squeeze_pct", "cross_within", "max_intraday")),
+    "oversold_reversal": ("OVERSOLD_REVERSAL_", ("change_min", "change_max", "max_rsi",
+                                                 "min_pos", "min_vol_ratio", "max_ret20")),
+}
+
+
+def _apply_env_strategy_params(strategies: list[dict]) -> list[dict]:
+    """用 .env 覆盖 config.yaml 里的策略参数（缺失则保留 config 原值）。"""
+    if not strategies:
+        return strategies
+    out = []
+    for st in strategies:
+        sid = st.get("id", "")
+        prefix, keys = _ENV_PARAM_PREFIX.get(sid, ("", ()))
+        if not prefix:
+            out.append(st)
+            continue
+        params = dict(st.get("params") or {})
+        for k in keys:
+            raw = _env(f"{prefix}{k.upper()}")
+            if raw == "":
+                continue
+            cur = params.get(k)
+            try:
+                if isinstance(cur, bool):
+                    params[k] = raw.lower() in ("1", "true", "yes", "on")
+                elif isinstance(cur, int) and not isinstance(cur, bool):
+                    params[k] = int(float(raw))
+                else:
+                    params[k] = float(raw)
+            except (TypeError, ValueError):
+                try:
+                    params[k] = float(raw)
+                except (TypeError, ValueError):
+                    pass
+        st = dict(st)
+        st["params"] = params
+        out.append(st)
+    return out
+
+
+# ==========================================================
 # 板块统计（题材因子用）
 # ==========================================================
 _BOARD_DEF = {
@@ -395,7 +448,7 @@ def run_pipeline(cfg: dict, limit: int | None = None, log=print,
     log(f"   日线就绪 {len(hist_map)} 只，耗时 {time.time()-t0:.1f}s")
 
     board_stats = build_board_stats(spot)
-    strategies = cfg.get("strategies", [])
+    strategies = _apply_env_strategy_params(cfg.get("strategies", []))
     weights = cfg.get("factors", {}).get("weights", {})
     max_score = cfg.get("factors", {}).get("max_score", 5.0)
     min_total = cfg.get("factors", {}).get("min_total", 0.0)

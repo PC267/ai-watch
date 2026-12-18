@@ -63,7 +63,7 @@ strategies:
     order: 1
     desc: "上漲、回調、再起"
     rule: "MA60向上、回踩7%-20日線、回踩20日線、量縮5日均量、信號 16 條"
-    enabled: false
+    enabled: true
     params:
       trend_ma: 60          # 长趋势均线
       pullback_ma: 20       # 回踩均线
@@ -88,14 +88,14 @@ strategies:
     tag: "特色"
     order: 3
     desc: "多線收攏、等價發散"
-    rule: "四線極差≤5%、連漲 3 天、站上MA60、日內 ±5%、金叉 3 日內"
-    enabled: false
+    rule: "四線極差≤3%、連漲 3 天、站上MA60、日內 ±3%、金叉 1 日內"
+    enabled: true
     params:
       ma_list: [5, 10, 20, 30]
-      squeeze_pct: 5.0      # 四线最大极差(%)
+      squeeze_pct: 3.0      # 四线最大极差(%)
       require_above: 60     # 站上该均线
-      max_intraday: 5.0     # 日内振幅限制(%)
-      cross_within: 3       # 金叉发生在 N 日内
+      max_intraday: 3.0     # 日内振幅限制(%)
+      cross_within: 1       # 金叉发生在 N 日内
 
   - id: box_break
     name: "箱體突破"
@@ -117,7 +117,7 @@ strategies:
     order: 5
     desc: "鴨頭、鴨鼻孔、鴨嘴"
     rule: "拉升5%、回調3-15天、不破MA60、MA60上穿、四線同步向上、信號 2 條"
-    enabled: true
+    enabled: false
     params:
       surge_pct: 6.0        # 鸭头阶段 MA20 最小抬升幅度(%)
       pullback_days: 12     # 鼻孔形成后最大天数
@@ -142,15 +142,15 @@ strategies:
     tag: "量化"
     order: 7
     desc: "跌深縮量、守位承接"
-    rule: "跌幅-8%~-1%、不破MA60的80%、量能≥0.8倍、RSI≤35、20日漲幅≤0"
-    enabled: false
+    rule: "跌幅-12%~0%、不破MA60的80%、量能≥0.8倍、RSI≤25、20日漲幅≤0"
+    enabled: true
     source: "daily_stock_analysis"
     params:
-      change_min: -8.0
-      change_max: -1.0
+      change_min: -12.0
+      change_max: 0.0
       break_ma60_ratio: 0.80
       min_vol_ratio: 0.8
-      max_rsi: 35.0        # 实测最优：RSI≤35 → 胜率67.1% 均收+1.124% 盈亏比1.62
+      max_rsi: 25.0        # 494只×11年选参最优（.env OVERSOLD_REVERSAL_MAX_RSI）
       max_ret20: 0.0
       max_3d_drop: -18.0
       min_pos: 0.35        # 确认层：收盘在日内区间的承接位置（原 0.20 形同虚设）
@@ -160,14 +160,14 @@ strategies:
     tag: "量化"
     order: 8
     desc: "多頭排列、縮量洗盤"
-    rule: "MA5>MA10、價在MA20上、20日量比≤1.5、回踩-2%~8%、ATR≤6.5%"
+    rule: "MA5>MA10、價在MA20上、20日量比≤1.8、回踩-2%~12%、ATR≤4.5%"
     enabled: true
     source: "daily_stock_analysis"
     params:
-      vol_ratio_20d_max: 1.5
+      vol_ratio_20d_max: 1.8
       pullback_min: -2.0
-      pullback_max: 8.0
-      atr_max: 6.5
+      pullback_max: 12.0
+      atr_max: 4.5
       min_ma20_slope: -1.0
 
 # ---------- 六维因子（对标幻方因子拆解面板） ----------
@@ -223,14 +223,14 @@ notify:
   # 可选兜底 webhook（留空则不用）
   feishu_webhook: ""
   wechat_webhook: ""
-  # 推送门槛（打分门槛**一律从 .env 读取**，单一数据源，见下方说明）：
-  #   MIN_PRED_VOL    预期振幅(pred_vol) < 该值 —— 两组都要满足（低波动优先）
-  #   MIN_PUSH_SCORE  关注度(final) >= 该值 × gate —— 仅形态命中组
-  #   MIN_SHAPE_SCORE 形态强度(score) > 该值 —— 仅形态命中组
-  #   MIN_CS_SCORE    截面相对位(cs_score) > 该值 —— 仅形态命中组
+  # 推送门槛（打分门槛**一律从 .env 读取**，单一数据源）：
+  #   全局兜底：MIN_PRED_VOL / MIN_PUSH_SCORE / MIN_SHAPE_SCORE / MIN_CS_SCORE
+  #   按策略覆盖：PUSH_<SID>_FINAL / PUSH_<SID>_SHAPE / PUSH_<SID>_CS / PUSH_<SID>_VOL
+  #     （SID = 策略 id 大写，如 SHRINK_PULLBACK / MA_SQUEEZE / N_REVERSAL）
+  #     没单独配的策略自动回退到全局值
   #   PUSH_DEDUP_MIN  同一标的 N 分钟内不重复推送
-  # 注意：「截面優選」组不受三条打分门槛限制，只要求振幅<3.0；两组均推飞书。
-  # 注：打分门槛值不在此定义（避免与 .env 漂移），pusher 从 .env 读取，
+  # 注意：「截面優選」组不受三条打分门槛限制，只要求振幅；两组均推飞书。
+  # 注：门槛值不在此定义（避免与 .env 漂移），pusher 从 .env 读取，
   #     缺失时用代码内置默认值（关注3.0 / 形态2.5 / 截面2.5 / 振幅3.0 / 去重30）。
   # 这里的 feishu_webhook / feishu_open_id / feishu_chat_id 为接收目标回退配置。
   feishu_open_id: ""

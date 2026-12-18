@@ -421,20 +421,24 @@ def push_wechat(webhook: str, rows: list[dict],
 
 def push_all(cfg: dict, rows: list[dict], log=print,
              gate: float | None = None) -> dict:
-    """推送筛选：两组标准完全分开执行，且都要求预期振幅 < 3.0。
+    """推送筛选：按策略分别设门槛，截面優選单独一组。
 
     分组与标准：
-      0. 两组共同前提
-         - 预期振幅 pred_vol < MIN_PRED_VOL (3.0)：只推低波动标的
+      0. 共同前提
+         - 预期振幅 pred_vol < MIN_PRED_VOL (默认 3.0)：只推低波动标的
       1. 「截面優選」组（strategy_id=cross_sec）
-         - 只要求振幅 < 3.0，三条打分门槛全不设限
+         - 只要求振幅，三条打分门槛全不设限
          - 排序置顶（它本就没有形态，不该被形态强度卡住）
-      2. 「形态命中」组（其余所有策略）
+      2. 「形态命中」组（其余所有策略，**每个策略各有一套门槛**）
          - 四门槛同时满足才推：
-             关注度(final)  >= MIN_PUSH_SCORE (3.5) × gate
-             形态强度(score) >  MIN_SHAPE_SCORE (2.5)
-             截面相对位(cs_score) > MIN_CS_SCORE (2.5)
-             预期振幅(pred_vol) <  MIN_PRED_VOL (3.0)
+             关注度(final)  >= PUSH_<SID>_FINAL  × gate
+             形态强度(score) >  PUSH_<SID>_SHAPE
+             截面相对位(cs_score) > PUSH_<SID>_CS
+             预期振幅(pred_vol) <  PUSH_<SID>_VOL
+         - 没单独配的策略自动回退到全局值
+           MIN_PUSH_SCORE / MIN_SHAPE_SCORE / MIN_CS_SCORE / MIN_PRED_VOL
+         - <SID> 为策略 id 大写（如 SHRINK_PULLBACK / MA_SQUEEZE /
+           OVERSOLD_REVERSAL / N_REVERSAL）
          - 注意形态与截面是严格大于，关注度是大于等于
          - 关注度门槛按市场闸门 gate 缩放：final 本身就乘了 gate（bear 0.82 /
            weak 0.92 / range 1.0 / bull 1.10），不缩放的话 bear 市永远达不到
@@ -452,6 +456,22 @@ def push_all(cfg: dict, rows: list[dict], log=print,
     min_cs = _to_float(_env("MIN_CS_SCORE")) if _env("MIN_CS_SCORE") else 2.5
     min_vol = _to_float(_env("MIN_PRED_VOL")) if _env("MIN_PRED_VOL") else 3.0
     dedup_min = int(_to_float(_env("PUSH_DEDUP_MIN"))) if _env("PUSH_DEDUP_MIN") else 30
+
+    # ---- 按策略单独设门槛（.env PUSH_<SID>_FINAL/SHAPE/CS/VOL，缺失回退全局值）----
+    # 例：PUSH_SHRINK_PULLBACK_FINAL=2.5 / PUSH_MA_SQUEEZE_SHAPE=3.0
+    # 未单独配置的策略自动沿用 MIN_PUSH_SCORE / MIN_SHAPE_SCORE / MIN_CS_SCORE /
+    # MIN_PRED_VOL（= 原来「形态命中组」的口径，向后兼容）。
+    def _per_sid(sid: str) -> dict:
+        if not sid:
+            return {"final": min_final, "shape": min_shape,
+                    "cs": min_cs, "vol": min_vol}
+        pfx = "PUSH_" + sid.upper() + "_"
+        out = {}
+        for key, glob in (("FINAL", min_final), ("SHAPE", min_shape),
+                          ("CS", min_cs), ("VOL", min_vol)):
+            raw = _env(pfx + key)
+            out[key.lower()] = _to_float(raw) if raw else glob
+        return out
     # 推送目标：.env 的 FEISHU_CHAT_ID / FEISHU_OPEN_ID / WECHAT_TARGET 优先，
     # 其次才回退 config.yaml（接收者 ID 不是打分门槛，允许从配置补）
     open_id = FEISHU_OPEN_ID or n.get("feishu_open_id", "")
@@ -468,7 +488,6 @@ def push_all(cfg: dict, rows: list[dict], log=print,
         gate = float(gate)
     except Exception:
         gate = 1.0
-    min_final_eff = min_final * gate
 
     def _is_cs(r):
         return r.get("strategy_id") == "cross_sec"
@@ -481,12 +500,20 @@ def push_all(cfg: dict, rows: list[dict], log=print,
         return float(pv) < min_vol
 
     def _pass_form(r):
-        """形态命中组四门槛：关注>=3.5×gate 且 形态>2.5 且 截面>2.5 且 振幅<3.0"""
+        """形态命中组四门槛（按策略各自的门槛，未配置则=全局值）
+
+        final >= <策略>FINAL × gate，score > <策略>SHAPE，
+        cs_score > <策略>CS，pred_vol < <策略>VOL
+        """
+        sid = str(r.get("strategy_id") or "")
+        lim = _per_sid(sid)
         final = r.get("final", r.get("score", 0))
         shape = r.get("score", 0)
         cs = r.get("cs_score", 0)
-        return (final >= min_final_eff and shape > min_shape and cs > min_cs
-                and _low_vol(r))
+        pv = r.get("pred_vol")
+        vol_ok = True if pv is None else float(pv) < lim["vol"]
+        return (final >= lim["final"] * gate and shape > lim["shape"]
+                and cs > lim["cs"] and vol_ok)
 
     cs_picked = [r for r in rows if _is_cs(r) and _low_vol(r)]   # 只需振幅<3.0
     form_picked = [r for r in rows if not _is_cs(r) and _pass_form(r)]
@@ -498,17 +525,26 @@ def push_all(cfg: dict, rows: list[dict], log=print,
             f"振幅<{min_vol:g} 过 {len(cs_picked)} 条")
     _form_all = [r for r in rows if not _is_cs(r)]
     if _form_all:
-        _f_ok = sum(1 for r in _form_all
-                    if r.get("final", r.get("score", 0)) >= min_final_eff)
-        _s_ok = sum(1 for r in _form_all if r.get("score", 0) > min_shape)
-        _c_ok = sum(1 for r in _form_all if r.get("cs_score", 0) > min_cs)
-        _v_ok = sum(1 for r in _form_all if _low_vol(r))
-        log(f"形态组门槛(gate={gate:g})：共 {len(_form_all)} 条 → "
-            f"关注度≥{min_final_eff:g} 过 {_f_ok} 条 / "
-            f"形态>{min_shape:g} 过 {_s_ok} 条 / "
-            f"截面>{min_cs:g} 过 {_c_ok} 条 / "
-            f"振幅<{min_vol:g} 过 {_v_ok} 条 → "
-            f"四者同时满足 {len(form_picked)} 条")
+        # 按策略分别统计（每个策略有自己的一套门槛）
+        by_sid: dict[str, list] = {}
+        for r in _form_all:
+            by_sid.setdefault(str(r.get("strategy_id") or "?"), []).append(r)
+        for sid, grp in by_sid.items():
+            lim = _per_sid(sid)
+            _f_ok = sum(1 for r in grp
+                        if r.get("final", r.get("score", 0)) >= lim["final"] * gate)
+            _s_ok = sum(1 for r in grp if r.get("score", 0) > lim["shape"])
+            _c_ok = sum(1 for r in grp if r.get("cs_score", 0) > lim["cs"])
+            _v_ok = sum(1 for r in grp
+                        if r.get("pred_vol") is None
+                        or float(r.get("pred_vol")) < lim["vol"])
+            _pass = sum(1 for r in grp if _pass_form(r))
+            log(f"{sid} 门槛(gate={gate:g})：共 {len(grp)} 条 → "
+                f"关注度≥{lim['final'] * gate:g} 过 {_f_ok} 条 / "
+                f"形态>{lim['shape']:g} 过 {_s_ok} 条 / "
+                f"截面>{lim['cs']:g} 过 {_c_ok} 条 / "
+                f"振幅<{lim['vol']:g} 过 {_v_ok} 条 → "
+                f"四者同时满足 {_pass} 条")
 
     if not cs_picked and not form_picked:
         return {"sent": 0, "feishu": False, "wechat": False}
