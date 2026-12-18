@@ -428,14 +428,29 @@ INSERT_SQL = ("INSERT OR REPLACE INTO kline "
               "VALUES (?,?,?,?,?,?,?,?,?)")
 
 
+def _dict_row(code: str, r: dict, now: float):
+    """单个 K 线 dict → 一条 SQL 参数元组（NaN/inf 统一写 NULL）"""
+    def _f(key):
+        v = r.get(key)
+        if v is None:
+            return None
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if v == v and v not in (float("inf"), float("-inf")) else None
+
+    return (code, str(r["date"])[:10], _f("open"), _f("high"), _f("low"),
+            _f("close"), _f("volume"), _f("amount"), now)
+
+
 def rows_payload(code: str, rows, now: float):
-    """rows 可为 DataFrame（vipdoc）或 list[dict]（腾讯）。"""
-    payload = []
+    """rows 可为 DataFrame（vipdoc 全量）/ list[dict] / 单个 dict（当天一根）。"""
+    if isinstance(rows, dict):
+        return [_dict_row(code, rows, now)]
     if isinstance(rows, list):
-        for r in rows:
-            payload.append((code, r["date"], r["open"], r["high"], r["low"],
-                            r["close"], r["volume"], r["amount"], now))
-        return payload
+        return [_dict_row(code, r, now) for r in rows]
+    payload = []
     for r in rows.itertuples(index=False):
         payload.append((
             code, str(r.date)[:10],
@@ -593,12 +608,25 @@ def main() -> None:
                       f"{time.time()-t1:.0f}s")
         conn.commit()
     except KeyboardInterrupt:
-        conn.commit()
+        if conn.in_transaction:
+            conn.commit()
         print(f"\n被中断，已提交 {written} 只 / {rows_total:,} 行")
         raise
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        print(f"\n写入失败，已回滚（已处理 {written} 只 / {rows_total:,} 行）",
+              file=sys.stderr)
+        raise
     finally:
-        conn.execute("PRAGMA journal_mode=DELETE")
-        conn.execute("PRAGMA synchronous=NORMAL")
+        # PRAGMA 不能在事务内改：先确保事务已收尾（回滚/提交），再恢复
+        try:
+            if conn.in_transaction:
+                conn.rollback()
+            conn.execute("PRAGMA journal_mode=DELETE")
+            conn.execute("PRAGMA synchronous=NORMAL")
+        except Exception as e:
+            print(f"恢复 PRAGMA 失败: {e}", file=sys.stderr)
 
     print(f"\n写入完成：{written} 只 / {rows_total:,} 行，用时 {time.time()-t1:.0f}s")
 
