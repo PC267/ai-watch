@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +50,11 @@ def _load_dotenv() -> dict[str, str]:
                     continue
                 k, v = line.split("=", 1)
                 k, v = k.strip(), v.strip()
+                # 去行内注释：仅剥「空白 + #」起头的部分（值里的 # 如密码不受影响）
+                if not (len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"')):
+                    _m = re.search(r"\s+#", v)
+                    if _m:
+                        v = v[:_m.start()].rstrip()
                 if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
                     v = v[1:-1]
                 out[k] = v

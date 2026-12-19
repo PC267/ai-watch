@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 import json
 import os
 import threading
@@ -26,7 +27,7 @@ _ENV_PATH = os.path.join(BASE, ".env")
 def _load_dotenv(path: str = _ENV_PATH) -> dict:
     """轻量 .env 解析（不引入 python-dotenv 依赖）。
 
-    支持：KEY=VALUE、# 注释、空行、可选的引号包裹值。
+    支持：KEY=VALUE、# 注释（含行内注释）、空行、可选的引号包裹值。
     """
     out: dict[str, str] = {}
     try:
@@ -37,6 +38,11 @@ def _load_dotenv(path: str = _ENV_PATH) -> dict:
                     continue
                 k, v = line.split("=", 1)
                 k, v = k.strip(), v.strip()
+                # 去行内注释：仅剥「空白 + #」起头的部分（值里的 # 如密码不受影响）
+                if not (len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"')):
+                    _m = re.search(r"\s+#", v)
+                    if _m:
+                        v = v[:_m.start()].rstrip()
                 if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
                     v = v[1:-1]
                 out[k] = v
