@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import sys
 import time
 
@@ -54,6 +55,11 @@ def _load_env(path: str = ENV_PATH) -> dict:
                     continue
                 k, v = line.split("=", 1)
                 k, v = k.strip(), v.strip()
+                # 去行内注释：仅剥「空白 + #」起头的部分（值里的 # 如密码不受影响）
+                if not (len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"')):
+                    _m = re.search(r"\s+#", v)
+                    if _m:
+                        v = v[:_m.start()].rstrip()
                 if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
                     v = v[1:-1]
                 out[k] = v
@@ -78,7 +84,10 @@ def _set_env(key: str, value: str, path: str = ENV_PATH) -> None:
         with open(path, encoding="utf-8") as f:
             for line in f:
                 if line.strip().startswith(f"{key}="):
-                    lines.append(f"{key}={value}\n")
+                    # 保留原行「 # 行内注释」部分
+                    _m = re.search(r"\s+#", line)
+                    _c = line[_m.start():].rstrip() if _m else ""
+                    lines.append(f"{key}={value}{_c}\n")
                     found = True
                 else:
                     lines.append(line)
