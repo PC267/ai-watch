@@ -968,7 +968,9 @@ def _render_hist_cards(records: list[dict], page_key: str, page_size: int = 20) 
     for r in chunk:
         name = _esc(r.get("name", "-"))
         code = _esc(r.get("code", ""))
-        dt = _esc(r.get("date", "-"))
+        _rd = str(r.get("date", "-"))
+        _rt = str(r.get("time", "") or "")
+        dt = _esc(_rt if _rt.startswith(_rd) else (f"{_rd} {_rt}".strip() if _rt else _rd))
         strat = _esc(r.get("strategy", "-"))
         chg_html = _chg_pill(r.get("change_pct"))
         att = _num(r.get("final", r.get("score")), "{:.2f}")
@@ -1764,6 +1766,14 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                     else:
                         _hdf["ic"] = "-"
                         _hdf["icir"] = "-"
+                    # 日期列合并详细时间：归档记录 time 已含完整"YYYY-MM-DD HH:MM:SS"
+                    if "time" in _hdf.columns:
+                        _hdf["date"] = _hdf.apply(
+                            lambda r: r.get("time")
+                            if (r.get("time") or "").startswith(str(r.get("date", "")))
+                            else f"{r.get('date', '')} {r.get('time', '')}".strip(),
+                            axis=1,
+                        )
                     _hdf = _hdf.sort_values("date", ascending=False)
 
                     if show_desktop:
@@ -1780,7 +1790,7 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                             ]
                             _hcols = [c for c in (h_full_cols if h_all else h_base_cols) if c in _hdf.columns]
                             _hist_defs = {
-                                "date":       {"header": "日期", "width": 102},
+                                "date":       {"header": "日期时间", "width": 150},
                                 "name":       {"header": "名称", "width": 92, "pinned": "left" if h_all else None},
                                 "code":       {"header": "代码", "width": 84},
                                 "change_pct": {"header": "涨幅%", "fmt": "%+.2f", "width": 82},
