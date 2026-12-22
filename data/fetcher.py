@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Iterable
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -84,14 +85,12 @@ def _validate_spot_data(df: pd.DataFrame) -> pd.DataFrame:
     df["prev_close"] = pd.to_numeric(df["prev_close"], errors="coerce")
     df["change_pct"] = pd.to_numeric(df["change_pct"], errors="coerce")
     
-    # 标记不一致的行
-    mask = (df["prev_close"] > 0) & (df["price"] > 0)
-    inconsistent_mask = ~np.isclose(
-        df["price"], 
-        df["prev_close"] * (1 + df["change_pct"]/100), 
-        rtol=1e-5, 
-        mask=mask
-    )
+    # 标记不一致的行（仅在价格与昨收均为正、且涨跌幅已知时比较）
+    # 容差说明：行情源 change_pct 通常只保留 2 位小数，与 price/prev_close 计算值
+    # 存在四舍五入误差（实测最大约 0.005 个百分点），故容差取 0.01 个百分点。
+    valid = (df["prev_close"] > 0) & (df["price"] > 0) & df["change_pct"].notna()
+    calc_pct = (df["price"] / df["prev_close"].where(df["prev_close"] > 0) - 1) * 100
+    inconsistent_mask = valid & ((calc_pct - df["change_pct"]).abs() > 0.01)
     df.loc[inconsistent_mask, "price_quality"] = "inconsistent"
     
     # 3. 检查数据完整性
