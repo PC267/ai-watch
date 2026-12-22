@@ -60,6 +60,50 @@ def _session() -> requests.Session:
     return s
 
 
+def _validate_spot_data(df: pd.DataFrame) -> pd.DataFrame:
+    """验证并标记数据质量问题
+    
+    检查：
+    1. 必要字段是否存在
+    2. 价格一致性（确保 price = prev_close * (1 + change_pct/100) 近似成立）
+    3. 数据完整性
+    
+    返回：
+    - 添加 price_quality 列：'consistent' 或 'inconsistent'
+    - 添加 data_quality 列：'complete' 或 'incomplete'
+    """
+    # 1. 检查必要字段是否存在
+    required_fields = ["price", "prev_close", "open", "high", "low", "volume", "amount"]
+    for field in required_fields:
+        if field not in df.columns:
+            df[field] = 0.0
+    
+    # 2. 检查价格一致性（确保 price = prev_close * (1 + change_pct/100) 近似成立）
+    df["price_quality"] = "consistent"
+    df["price"] = pd.to_numeric(df["price"], errors="coerce")
+    df["prev_close"] = pd.to_numeric(df["prev_close"], errors="coerce")
+    df["change_pct"] = pd.to_numeric(df["change_pct"], errors="coerce")
+    
+    # 标记不一致的行
+    mask = (df["prev_close"] > 0) & (df["price"] > 0)
+    inconsistent_mask = ~np.isclose(
+        df["price"], 
+        df["prev_close"] * (1 + df["change_pct"]/100), 
+        rtol=1e-5, 
+        mask=mask
+    )
+    df.loc[inconsistent_mask, "price_quality"] = "inconsistent"
+    
+    # 3. 检查数据完整性
+    df["data_quality"] = "complete"
+    df["data_quality"] = df.apply(
+        lambda row: "incomplete" if pd.isna(row["price"]) or pd.isna(row["prev_close"]) else "complete", 
+        axis=1
+    )
+    
+    return df
+
+
 # ==========================================================
 # SQLite 缓存
 # ==========================================================
@@ -531,6 +575,10 @@ def fetch_spot(cfg: dict, codes: list[str] | None = None) -> pd.DataFrame:
     df = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
     df = _normalize_spot(df)
     df.attrs["source"] = used[0] if used else "none"
+    
+    # === 新增：数据质量检查 ===
+    df = _validate_spot_data(df)
+    
     return df
 
 
