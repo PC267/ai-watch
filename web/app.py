@@ -1700,20 +1700,54 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                     f"有效 {_ric.get('n_days', 0)} 个交易日；"
                     f"口径为当日候选池内信号与次日（T+1 开盘买入、收盘卖出）收益的 Spearman 相关"
                 ))
+                # 策略全名（中文）映射，便于和静态 IC 表对上
+                _strat_cn = {
+                    "duck_head": "老鸭头", "shrink_pullback": "缩量回踩",
+                    "oversold_reversal": "超跌反转", "ma_squeeze": "均线粘合",
+                    "strong_trend": "强势趋势", "double_peak": "倍量过左峰",
+                    "n_reversal": "N字反转", "box_break": "箱体突破",
+                    "cross_sec": "截面优选",
+                }
+                # 静态回测 IC：cross_sec 单独字段，其余在 strategy_ic 里
+                _static_ic = dict(_sit) if isinstance(_sit, dict) else {}
+                _static_ic["cross_sec"] = _static_ic.get("cross_sec", _m.get("cross_sec_ic"))
+                _static_icir = {
+                    k.replace("_icir", ""): v
+                    for k, v in _static_ic.items() if k.endswith("_icir")
+                }
+                _static_icir["cross_sec"] = _m.get("cross_sec_icir")
+                _static_ic = {k: v for k, v in _static_ic.items() if not k.endswith("_icir")}
+
+                def _fnum(v, fmt="{:+.4f}"):
+                    try:
+                        return fmt.format(float(v))
+                    except (TypeError, ValueError):
+                        return "-"
+
                 _ric_rows = []
                 for _sid, _v in sorted(
                     _ric["ic"].items(), key=lambda kv: -(kv[1].get("ic") or 0)
                 ):
                     _ric_rows.append({
-                        "策略": _t(_sid),
-                        "IC": f"{_v['ic']:+.4f}" if _v.get("ic") is not None else "-",
-                        "ICIR": f"{_v['icir']:+.4f}" if _v.get("icir") is not None else "-",
+                        "策略": _strat_cn.get(_sid, _sid),
+                        "滚动IC": _fnum(_v.get("ic")),
+                        "静态IC": _fnum(_static_ic.get(_sid)),
+                        "滚动ICIR": _fnum(_v.get("icir")),
+                        "静态ICIR": _fnum(_static_icir.get(_sid)),
                         "胜率%": f"{_v.get('ic_win', 0):.0f}",
                         "天": _v.get("n_days", 0),
                         "命中": _v.get("hits", 0),
                     })
+
+                def _center(df):
+                    return df.style.set_properties(
+                        **{"text-align": "center"}
+                    ).set_table_styles([
+                        {"selector": "th", "props": [("text-align", "center")]},
+                    ])
+
                 st.dataframe(
-                    pd.DataFrame(_ric_rows),
+                    _center(pd.DataFrame(_ric_rows)),
                     hide_index=True,
                     width="stretch",
                     key="rolling_ic_table",
@@ -1721,7 +1755,8 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                 st.caption(_t(
                     f"生成于 {_ric.get('generated_at', '-')}；"
                     "IC 为正表示策略当日信号与次日收益正相关（越大越好），"
-                    "ICIR = IC 均值 / 标准差"
+                    "ICIR = IC 均值 / 标准差；静态 IC 为长期回测值（.env），"
+                    "滚动 IC 为近窗口实测值，两者背离说明策略可能已失效"
                 ))
         except Exception as _re:
             st.caption(_t(f"滚动 IC 暂不可用：{_re}"))
