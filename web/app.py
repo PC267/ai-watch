@@ -1739,17 +1739,25 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                         "命中": _v.get("hits", 0),
                     })
 
-                def _center(df):
-                    return df.style.set_properties(
-                        **{"text-align": "center"}
-                    ).set_table_styles([
-                        {"selector": "th", "props": [("text-align", "center")]},
-                    ])
-
+                # 列对齐：Streamlit 1.68 的 Styler 行级 CSS 不生效，
+                # 用原生 column_config 的 alignment="center" 才可靠。
+                _ric_df = pd.DataFrame(_ric_rows)
+                _ric_cfg = {}
+                for _c in _ric_df.columns:
+                    if _c in ("天", "命中"):
+                        _ric_cfg[_c] = st.column_config.NumberColumn(
+                            _c, format="%d", alignment="center"
+                        )
+                    else:
+                        _ric_cfg[_c] = st.column_config.TextColumn(
+                            _c, alignment="center"
+                        )
                 st.dataframe(
-                    _center(pd.DataFrame(_ric_rows)),
+                    _ric_df,
                     hide_index=True,
                     width="stretch",
+                    height="auto",
+                    column_config=_ric_cfg,
                     key="rolling_ic_table",
                 )
                 st.caption(_t(
