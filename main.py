@@ -260,7 +260,7 @@ def scan(limit: int | None = None) -> dict:
         "done",
     )
 
-    # 观察记录归档（按日增量追加，保留最近 5 天，自动清理最早）
+    # 观察记录归档（按日增量追加，保留最近 N 天，自动清理最早）
     try:
         n_arc = append_records(res["rows"], log=lambda m: RUNLOG.add(m, "archive"))
         if n_arc:
@@ -268,6 +268,30 @@ def scan(limit: int | None = None) -> dict:
         prune(log=lambda m: RUNLOG.add(m, "archive"))
     except Exception as e:
         RUNLOG.add(f"观察记录归档异常：{e}", "error")
+
+    # 滚动 IC：每天收盘后算一次（读 vipdoc 全日线，较慢，用哨兵文件控制频率）
+    try:
+        _ric_flag = _p("results/rolling_ic_day")
+        _today = datetime.now().strftime("%Y-%m-%d")
+        _last = ""
+        try:
+            with open(_ric_flag, encoding="utf-8") as _f:
+                _last = _f.read().strip()
+        except FileNotFoundError:
+            pass
+        if _last != _today and datetime.now().hour >= 15:
+            from engine.rolling_ic import compute as _ric_compute, save as _ric_save
+            _ric = _ric_compute(window=20)
+            if not _ric.get("error"):
+                _ric_save(_ric)
+                os.makedirs(os.path.dirname(_ric_flag), exist_ok=True)
+                with open(_ric_flag, "w", encoding="utf-8") as _f:
+                    _f.write(_today)
+                RUNLOG.add(
+                    f"滚动 IC 已更新（{_ric.get('n_days', 0)} 个交易日，"
+                    f"{_ric.get('start')} ~ {_ric.get('end')}）", "ic")
+    except Exception as e:
+        RUNLOG.add(f"滚动 IC 计算异常：{e}", "error")
 
     # 推送（gate 显式传入：final 已乘 gate，关注度门槛需同比例缩放）
     try:

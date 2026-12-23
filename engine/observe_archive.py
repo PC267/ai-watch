@@ -19,7 +19,9 @@ from datetime import datetime, timedelta
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOGS_DIR = os.path.join(BASE, "logs")
-KEEP_DAYS = 5
+# 保留天数：默认 60 天（滚动 IC 需要足够长的历史；原 5 天无法做统计）
+# 可用环境变量 OBSERVE_KEEP_DAYS 覆盖。
+KEEP_DAYS = int(os.environ.get("OBSERVE_KEEP_DAYS", "60") or 60)
 _PREFIX = "observe_"
 _SUFFIX = ".jsonl"
 _FNAME_RE = re.compile(rf"^{_PREFIX}(\d{{4}}-\d{{2}}-\d{{2}}){_SUFFIX}$")

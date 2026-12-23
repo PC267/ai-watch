@@ -1680,6 +1680,52 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                 i_html.append("</div>")
                 st.markdown("".join(i_html), unsafe_allow_html=True)
 
+        # ---- 滚动 IC（近 N 个交易日的实测，来自归档 + 次日收益）----
+        try:
+            import json as _json
+            _ric_path = os.path.join(BASE, "results", "rolling_ic.json")
+            _ric = None
+            if os.path.exists(_ric_path):
+                with open(_ric_path, encoding="utf-8") as _f:
+                    _ric = _json.load(_f)
+            st.markdown(f"#### {_t('滚动实测 IC（近 20 个交易日）')}")
+            if not _ric or _ric.get("error") or not _ric.get("ic"):
+                st.caption(_t(
+                    "滚动 IC 尚未生成：归档记录不足或行情未覆盖。"
+                    "运行 python -m engine.rolling_ic 计算。"
+                ))
+            else:
+                st.caption(_t(
+                    f"样本窗口 {_ric.get('start')} ~ {_ric.get('end')}，"
+                    f"有效 {_ric.get('n_days', 0)} 个交易日；"
+                    f"口径为当日候选池内信号与次日（T+1 开盘买入、收盘卖出）收益的 Spearman 相关"
+                ))
+                _ric_rows = []
+                for _sid, _v in sorted(
+                    _ric["ic"].items(), key=lambda kv: -(kv[1].get("ic") or 0)
+                ):
+                    _ric_rows.append({
+                        "策略": _t(_sid),
+                        "IC": f"{_v['ic']:+.4f}" if _v.get("ic") is not None else "-",
+                        "ICIR": f"{_v['icir']:+.4f}" if _v.get("icir") is not None else "-",
+                        "胜率%": f"{_v.get('ic_win', 0):.0f}",
+                        "天": _v.get("n_days", 0),
+                        "命中": _v.get("hits", 0),
+                    })
+                st.dataframe(
+                    pd.DataFrame(_ric_rows),
+                    hide_index=True,
+                    width="stretch",
+                    key="rolling_ic_table",
+                )
+                st.caption(_t(
+                    f"生成于 {_ric.get('generated_at', '-')}；"
+                    "IC 为正表示策略当日信号与次日收益正相关（越大越好），"
+                    "ICIR = IC 均值 / 标准差"
+                ))
+        except Exception as _re:
+            st.caption(_t(f"滚动 IC 暂不可用：{_re}"))
+
     # ----------------------------------------------------------
     # Tab 3: 中长期观察（桌面表 + 手机卡片）
     # ----------------------------------------------------------
@@ -1754,7 +1800,7 @@ def _render_dashboard(is_auto_refresh: bool, rendered_lang: str) -> None:
                         _t("选择日期"),
                         options=_date_keys,
                         format_func=lambda d: (
-                            _t("全部（最近5天）")
+                            _t(f"全部（最近{_keep_days}天）")
                             if d == "__ALL__"
                             else _t(f"{d}（{_st['per_day'].get(d, 0)}条）")
                         ),
